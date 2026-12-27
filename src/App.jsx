@@ -3,6 +3,7 @@ import { api } from './api.js'
 import { PARTNER_INDUSTRY_MAP } from './constants.js'
 import { tousLesRappels } from './parcours.js'
 import { todayISO } from './format.js'
+import { REGLAGES_DEPART } from './reglages.js'
 import BackgroundPaths from './components/BackgroundPaths.jsx'
 import Overview from './components/Overview.jsx'
 import Board from './components/Board.jsx'
@@ -19,6 +20,7 @@ import RenewalPrompt from './components/RenewalPrompt.jsx'
 import ContactModal from './components/ContactModal.jsx'
 import LostPrompt from './components/LostPrompt.jsx'
 import MessageModal from './components/MessageModal.jsx'
+import Settings from './components/Settings.jsx'
 
 const pad2 = (x) => String(x).padStart(2, '0')
 const isoLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -32,6 +34,7 @@ const NAV = [
   { key: 'partners', label: 'Partenaires', icon: '⤳' },
   { key: 'finance', label: 'Finance', icon: '$' },
   { key: 'performance', label: 'Performance', icon: '📈' },
+  { key: 'reglages', label: 'Réglages', icon: '⚙' },
 ]
 
 export default function App() {
@@ -41,6 +44,7 @@ export default function App() {
   const [todos, setTodos] = useState([])
   const [finances, setFinances] = useState([])
   const [, setSubscribers] = useState([])
+  const [reglages, setReglages] = useState(REGLAGES_DEPART)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [view, setView] = useState('overview')
@@ -66,6 +70,7 @@ export default function App() {
       setTodos(data.todos || [])
       setFinances(data.finances || [])
       setSubscribers(data.subscribers || [])
+      setReglages(data.reglages || REGLAGES_DEPART)
     } catch {
       setError('Impossible de charger les données. Le serveur est-il démarré ?')
     } finally {
@@ -201,12 +206,32 @@ export default function App() {
   }
   async function rappelFait(r) {
     try {
-      const saved = await api.rappelFait(r.clientId, r.cle)
+      const { client: saved, outlook: retrait } = await api.rappelFait(r.clientId, r.cle)
       setClients((cs) => cs.map((c) => (c.id === saved.id ? saved : c)))
       setMessageFor(null)
+      if (retrait === 'retire') {
+        setToast('Relance faite et retirée d’Outlook')
+        setEventsVersion((v) => v + 1)
+      } else if (retrait === 'en_attente') {
+        setToast('Relance faite. Outlook ne répond pas : elle y sera retirée dès la reconnexion.')
+      }
     } catch (e) {
       setToast(`Non enregistré : ${e.message}`)
     }
+  }
+  async function rappelOutlook(r) {
+    try {
+      const { client: saved, deja } = await api.rappelOutlook(r.clientId, r.cle)
+      setClients((cs) => cs.map((c) => (c.id === saved.id ? saved : c)))
+      setToast(deja ? 'Déjà dans ton calendrier Outlook' : 'Relance ajoutée à ton calendrier Outlook')
+    } catch (e) {
+      setToast(e.message)
+    }
+  }
+  async function saveReglages(r) {
+    const saved = await api.saveReglages(r)
+    setReglages(saved)
+    return saved
   }
 
   // ---- Partenaires ----
@@ -285,7 +310,11 @@ export default function App() {
   // ---- Rencontres (agenda) ----
   // Charge les rencontres du mois affiché : Outlook si connecté, sinon local.
   async function loadMonth(startISO, endISO) {
-    if (outlook.connected) return api.outlookEvents(startISO, endISO)
+    if (outlook.connected) {
+      // Une relance envoyée à Outlook s'affiche déjà comme relance : pas deux fois.
+      const copies = new Set(clients.flatMap((c) => Object.values(c.outlookRappels || {}).map((x) => x.id)))
+      return (await api.outlookEvents(startISO, endISO)).filter((ev) => !copies.has(ev.id))
+    }
     const s = startISO.slice(0, 10)
     const e = endISO.slice(0, 10)
     return events.filter((ev) => ev.date && ev.date >= s && ev.date < e)
@@ -453,6 +482,7 @@ export default function App() {
             <div className="loading">Chargement…</div>
           ) : view === 'overview' ? (
             <Overview
+              prenom={reglages.nom.split(' ')[0]}
               clients={clients}
               todos={todos}
               finances={finances}
@@ -464,6 +494,7 @@ export default function App() {
               rappels={rappels}
               onPrepare={setMessageFor}
               onDone={rappelFait}
+              onOutlook={rappelOutlook}
               onToggleTodo={toggleTodo}
             />
           ) : view === 'pipeline' ? (
@@ -496,6 +527,7 @@ export default function App() {
               onOpenClient={setEditingClient}
               onPrepare={setMessageFor}
               onDone={rappelFait}
+              onOutlook={rappelOutlook}
             />
           ) : view === 'finance' ? (
             <Finance finances={finances} onAdd={addFinance} onDelete={deleteFinance} />
@@ -510,6 +542,8 @@ export default function App() {
               onContact={setContactFor}
               onMove={movePartner}
             />
+          ) : view === 'reglages' ? (
+            <Settings reglages={reglages} onSave={saveReglages} />
           ) : (
             <Performance clients={clients} />
           )}
@@ -572,6 +606,8 @@ export default function App() {
           rappel={messageFor}
           onClose={() => setMessageFor(null)}
           onDone={rappelFait}
+          onOutlook={rappelOutlook}
+          reglages={reglages}
         />
       )}
       {contactFor && (

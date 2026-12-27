@@ -15,7 +15,9 @@ export default function Overview({
   onNavigate,
   onOpenClient,
   onNewClient,
+  prenom,
   rappels,
+  onOutlook,
   onPrepare,
   onDone,
   onToggleTodo,
@@ -98,7 +100,7 @@ export default function Overview({
         </li>
       ))}
       {rs.map((r) => (
-        <RappelItem key={r.id} rappel={r} client={clientById[r.clientId]} onOpen={onOpenClient} onPrepare={onPrepare} onDone={onDone} />
+        <RappelItem key={r.id} rappel={r} client={clientById[r.clientId]} onOpen={onOpenClient} onPrepare={onPrepare} onDone={onDone} onOutlook={onOutlook} />
       ))}
       {ts.map((t) => (
         <li key={t.id} className="rappel">
@@ -160,7 +162,7 @@ export default function Overview({
   return (
     <div className="overview">
       <div className="ov-hello">
-        <h2>Bonjour Antoine 👋</h2>
+        <h2>Bonjour {prenom} 👋</h2>
         <span className="ov-hello__date">{today}</span>
       </div>
 

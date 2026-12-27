@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { preparerMessage } from '../parcours.js'
+import OutlookButton from './OutlookButton.jsx'
 
 // Prépare un message. Le CRM n'envoie RIEN : il ouvre ton logiciel de courriel
 // ou de texto avec le brouillon, et c'est toi qui appuies sur Envoyer.
-export default function MessageModal({ client, rappel, onClose, onDone }) {
-  const [init] = useState(() => preparerMessage(client, rappel))
+export default function MessageModal({ client, rappel, reglages, onClose, onDone, onOutlook }) {
+  const [init] = useState(() => preparerMessage(client, rappel, reglages))
   const [canal, setCanal] = useState(client.courriel || !client.telephone ? 'courriel' : 'texto')
   const [sujet, setSujet] = useState(init.sujet)
   const [courriel, setCourriel] = useState(init.courriel)
@@ -48,6 +49,9 @@ export default function MessageModal({ client, rappel, onClose, onDone }) {
           {client.province && client.province !== 'Ontario' && (
             <p className="avis">Propriété hors Ontario ({client.province}) : confirme que ton permis le couvre avant d’envoyer.</p>
           )}
+          {client.consentementContact === 'non' && (
+            <p className="avis">Ce client a refusé d’être contacté. Vérifie avant d’envoyer.</p>
+          )}
           <div className="onglets">
             <button type="button" className={parCourriel ? 'is-active' : ''} onClick={() => setCanal('courriel')}>Courriel</button>
             <button type="button" className={parCourriel ? '' : 'is-active'} onClick={() => setCanal('texto')}>Texto</button>
@@ -73,6 +77,7 @@ export default function MessageModal({ client, rappel, onClose, onDone }) {
             <button type="button" className="btn btn--ghost" onClick={copier}>Copier</button>
             <span role="status">{info}</span>
             <div className="sheet__foot-right">
+              <OutlookButton rappel={rappel} client={client} onSend={onOutlook} />
               <button type="button" className="btn btn--ghost" onClick={() => onDone(rappel)}>Marquer fait</button>
               {lien && (
                 <a className="btn btn--primary" href={lien}>

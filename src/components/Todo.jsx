@@ -18,6 +18,7 @@ export default function Todo({
   onOpenClient,
   onPrepare,
   onDone,
+  onOutlook,
 }) {
   const [text, setText] = useState('')
   const [upcoming, setUpcoming] = useState([])
@@ -110,7 +111,7 @@ export default function Todo({
               <h4 className="todo__done-title">{titre} ({items.length})</h4>
               <ul className="rappels">
                 {items.map((r) => (
-                  <RappelItem key={r.id} rappel={r} client={clientById[r.clientId]} onOpen={onOpenClient} onPrepare={onPrepare} onDone={onDone} />
+                  <RappelItem key={r.id} rappel={r} client={clientById[r.clientId]} onOpen={onOpenClient} onPrepare={onPrepare} onDone={onDone} onOutlook={onOutlook} />
                 ))}
               </ul>
             </section>

@@ -188,6 +188,7 @@ async function graph(method, url, body) {
       Prefer: `outlook.timezone="${timezone}"`,
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000),
   })
   if (!res.ok) {
     const t = await res.text()
@@ -247,6 +248,69 @@ export async function updateEvent(id, ev) {
 
 export async function deleteEvent(id) {
   await graph('DELETE', '/me/events/' + id)
+}
+
+/* ---------- Relances du CRM dans le calendrier ----------
+   Chaque événement porte une étiquette invisible (propriété étendue) : on peut
+   donc le retrouver même si son id a changé ou n'a jamais été enregistré. */
+const PROP_RAPPEL = 'String {5b0c7e0e-6f0b-4c0a-9f43-2f6a1d7c9e15} Name CrmRelance'
+const absent = (e) => e.status === 404 || e.status === 410
+
+async function chercherParEtiquette(etiquette) {
+  const filtre =
+    `singleValueExtendedProperties/Any(ep: ep/id eq '${PROP_RAPPEL}'` +
+    ` and ep/value eq '${etiquette.replace(/'/g, "''")}')`
+  try {
+    const r = await graph('GET', `/me/events?$select=id&$top=10&$filter=${encodeURIComponent(filtre)}`)
+    return (r.value || []).map((e) => e.id)
+  } catch (e) {
+    // Recherche refusée par cette boîte : il reste l'id enregistré.
+    if (e.status !== 400 && e.status !== 501) throw e
+    console.error('Recherche par étiquette refusée :', e.message)
+    return []
+  }
+}
+
+// Id de l'événement s'il est encore au calendrier, sinon ''.
+export async function trouverRappel(id, etiquette) {
+  if (id) {
+    try {
+      return (await graph('GET', `/me/events/${encodeURIComponent(id)}?$select=id`)).id
+    } catch (e) {
+      if (!absent(e)) throw e
+    }
+  }
+  return (await chercherParEtiquette(etiquette))[0] || ''
+}
+
+export async function creerRappel({ titre, date, etiquette }) {
+  const g = await graph('POST', '/me/events', {
+    ...toGraph({
+      titre, date, heureDebut: '09:00', heureFin: '09:15',
+      notes: 'Relance créée par le CRM. « Fait » dans le CRM la retire du calendrier.',
+    }),
+    showAs: 'free', // ne bloque pas tes disponibilités
+    sensitivity: 'private', // nom du client caché si le calendrier est partagé
+    isReminderOn: true,
+    reminderMinutesBeforeStart: 0,
+    singleValueExtendedProperties: [{ id: PROP_RAPPEL, value: etiquette }],
+  })
+  return g.id
+}
+
+// Déjà retiré à la main = réussi.
+export async function retirerRappel({ id, etiquette }) {
+  const supprimer = async (x) => {
+    try {
+      await graph('DELETE', '/me/events/' + encodeURIComponent(x))
+      return true
+    } catch (e) {
+      if (absent(e)) return false
+      throw e
+    }
+  }
+  if (id && (await supprimer(id))) return
+  for (const x of await chercherParEtiquette(etiquette)) await supprimer(x)
 }
 
 /* ---------- Graph : lecture des courriels (leads du formulaire) ---------- */

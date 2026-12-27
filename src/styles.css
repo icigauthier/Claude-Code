@@ -2672,3 +2672,11 @@ a.btn {
 .cal__cell { min-width: 0; }
 .cal__cell--out { background: var(--bg-2); }
 .cal__event--rappel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* ---------- Réglages ---------- */
+.reglages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1rem; max-width: 980px; align-items: start; }
+.reglages__bloc { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; padding: 1.2rem; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.reglages__bloc h3 { margin: 0; }
+.reglages__bloc pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reglages__pied { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.rappel__actions { flex-wrap: wrap; }

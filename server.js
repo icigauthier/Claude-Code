@@ -8,7 +8,12 @@ import * as netlify from './netlify.js'
 import { readData, writeData, kvGet, fileSet, fileGet } from './storage.js'
 import { setupAuth } from './auth.js'
 import { assurerMigration } from './migration.js'
-import { STAGE_MAP, ANCIENS_STATUTS, appliquerNote, estDate, masquerNumeros } from './src/parcours.js'
+import {
+  STAGE_MAP, ANCIENS_STATUTS, appliquerNote, detacherOutlook, estDate, etiquetteRappel, masquerNumeros, rappelsClient,
+} from './src/parcours.js'
+import { lireReglages, validerReglages } from './src/reglages.js'
+import { postToHtml } from './infolettre.js'
+import { champsDuLead } from './leads.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT || 4321
@@ -45,6 +50,31 @@ app.use('/api', async (req, res, next) => {
   }
 })
 
+/* ---- Une écriture à la fois ----
+   Chaque enregistrement relit puis réécrit toutes les données : deux en même
+   temps, et le second effacerait le premier. Ne jamais attendre Outlook ici. */
+let fileDonnees = Promise.resolve()
+const exclusif = (fn) => (fileDonnees = fileDonnees.catch(() => {}).then(fn))
+async function modifier(fn) {
+  return exclusif(async () => {
+    const data = await readData()
+    const r = await fn(data)
+    await writeData(data)
+    return r
+  })
+}
+app.use(
+  ['clients', 'partners', 'events', 'todos', 'finances', 'subscribers', 'reglages'].map((x) => '/api/' + x),
+  (req, res, next) => {
+    // Les relances parlent à Outlook : elles prennent le verrou elles-mêmes.
+    if (req.method === 'GET' || /\/rappels\b/.test(req.path)) return next()
+    exclusif(() => new Promise((fini) => {
+      res.once('close', fini)
+      next()
+    }))
+  },
+)
+
 /* ---- Sauvegardes ---- */
 function envoyerJson(res, nom, texte) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -67,7 +97,22 @@ app.get('/api/sauvegarde/:cle', async (req, res) => {
 app.get('/api/state', async (req, res) => {
   const data = await readData()
   data.posts = await readPosts()
+  data.reglages = lireReglages(data)
   res.json(data)
+})
+
+/* ---- Réglages ---- */
+app.put('/api/reglages', async (req, res) => {
+  let reglages
+  try {
+    reglages = validerReglages(req.body)
+  } catch (e) {
+    return res.status(400).json({ error: e.message })
+  }
+  const data = await readData()
+  data.reglages = reglages
+  await writeData(data)
+  res.json(reglages)
 })
 
 /* ---- Clients ---- */
@@ -85,11 +130,12 @@ const CLIENT_VIDE = {
   prixVise: '', miseDeFonds: '', miseProvenance: '',
   emprunteurs: [], dettes: '', source: '', source_partner_id: '',
   renouvellement: '', dateCloture: '', consentementNotes: '', consentementDate: '',
+  meilleurMoment: '', consentementContact: '', consentementContactDate: '',
   dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
   documents: [], conditions: [], notes: [], rappelsFaits: {},
 }
 // Champs gérés par le serveur : ignorés s'ils reviennent de l'interface.
-const CLIENT_INTERNES = ['id', 'cree', 'maj', 'etapes', 'ancienStatut']
+const CLIENT_INTERNES = ['id', 'cree', 'maj', 'etapes', 'ancienStatut', 'outlookRappels']
 const EMPRUNTEUR = ['nom', 'typeEmploi', 'revenu']
 const refus = (message) => Object.assign(new Error(message), { status: 400 })
 
@@ -171,9 +217,11 @@ app.patch('/api/clients/:id', routeClient(async (req, res) => {
   const i = data.clients.findIndex((c) => c.id === req.params.id)
   if (i === -1) return res.status(404).json({ error: 'Introuvable' })
   data.clients[i] = finaliserClient(data.clients[i], lirePatch(req.body, data.clients[i]))
+  retirerPerimes(data, i)
   markPartnerWon(data, data.clients[i].source_partner_id)
   await writeData(data)
   res.json(data.clients[i])
+  viderRetraits()
 }))
 
 // Note d'appel validée : s'ajoute à l'historique et met le dossier à jour.
@@ -192,30 +240,145 @@ app.post('/api/clients/:id/notes', routeClient(async (req, res) => {
     prochaineAction: String(n.prochaineAction || ''), relance: n.relance || '',
     raisonPerdu: n.raisonPerdu || avant.raisonPerdu,
   }))
+  retirerPerimes(data, i)
   await writeData(data)
   res.status(201).json(data.clients[i])
+  viderRetraits()
 }))
 
-// « Fait » : écrit une seule clé, sans renvoyer toute la fiche.
+/* ---- Relances dans Outlook ----
+   Une seule opération à la fois (double clic, deux onglets). Les appels à
+   Microsoft sont lents : on relit toujours les données avant d'écrire. */
+let fileOutlook = Promise.resolve()
+const aLaFile = (fn) => (fileOutlook = fileOutlook.catch(() => {}).then(fn))
+
+// Met de côté les événements à supprimer ; ils y restent tant qu'Outlook n'a
+// pas confirmé, donc rien n'est oublié si la connexion est coupée.
+function retirerPerimes(data, i, toutes = false) {
+  const { client, retraits } = detacherOutlook(data.clients[i], aujourdhui(), toutes)
+  data.clients[i] = client
+  if (retraits.length) data.outlookARetirer = [...(data.outlookARetirer || []), ...retraits]
+  return retraits.length
+}
+
+// Renvoie le nombre d'événements qui attendent encore d'être retirés.
+function viderRetraits() {
+  return aLaFile(async () => {
+    const attente = (await readData()).outlookARetirer || []
+    if (!attente.length) return 0
+    const faits = new Set()
+    for (const x of attente) {
+      try {
+        await outlook.retirerRappel(x)
+        faits.add(JSON.stringify(x))
+      } catch (e) {
+        console.error('Retrait Outlook remis à plus tard :', e.message)
+        if (!e.status) break // déconnecté ou injoignable : inutile d'insister
+      }
+    }
+    if (!faits.size) return attente.length
+    return modifier((data) => {
+      data.outlookARetirer = (data.outlookARetirer || []).filter((x) => !faits.has(JSON.stringify(x)))
+      return data.outlookARetirer.length
+    })
+  }).catch((e) => {
+    console.error('Retraits Outlook :', e.message)
+    return 1
+  })
+}
+
+// Jamais 401 ici : l'interface y verrait une session du CRM expirée.
+function erreurOutlook(e) {
+  if (e.name === 'Error' && e.status && !/^Graph /.test(e.message)) return e // nos propres refus
+  const aRelier = ['NOCONFIG', 'NOAUTH'].includes(e.code) || e.name === 'InteractionRequiredAuthError' || e.status === 401
+  if (!aRelier) console.error('Outlook :', e.message)
+  return Object.assign(
+    new Error(aRelier ? 'Outlook n’est pas relié. Va dans Agenda pour te connecter.' : 'Outlook ne répond pas. Réessaie dans un instant.'),
+    { status: aRelier ? 409 : 502 },
+  )
+}
+
+app.post('/api/clients/:id/rappels/outlook', routeClient(async (req, res) => {
+  const cle = req.body?.cle
+  const etiquette = etiquetteRappel(req.params.id, cle)
+  // Le client et sa relance, si elle est encore à faire.
+  const lire = (data) => {
+    const i = data.clients.findIndex((c) => c.id === req.params.id)
+    if (i === -1) throw Object.assign(new Error('Introuvable'), { status: 404 })
+    const rappel = rappelsClient(data.clients[i], aujourdhui()).find((r) => r.cle === cle)
+    if (!rappel) throw refus('Cette relance n’est plus à faire.')
+    return { i, rappel }
+  }
+  const noter = (id) => modifier((data) => {
+    const { i } = lire(data)
+    const c = data.clients[i]
+    // Relance réactivée : un ancien retrait en attente ne doit pas l'effacer.
+    data.outlookARetirer = (data.outlookARetirer || []).filter((x) => x.etiquette !== etiquette)
+    data.clients[i] = { ...c, outlookRappels: { ...c.outlookRappels, [cle]: { id } } }
+    return data.clients[i]
+  })
+  const resultat = await aLaFile(async () => {
+    const data = await readData()
+    const { i, rappel } = lire(data)
+    try {
+      const existant = await outlook.trouverRappel(data.clients[i].outlookRappels?.[cle]?.id, etiquette)
+      let id = existant
+      if (!id) {
+        // Noté AVANT la création : si la réponse se perd, « Fait » saura
+        // quand même qu'il y a peut-être un événement à retirer.
+        await noter('')
+        const jour = aujourdhui()
+        id = await outlook.creerRappel({
+          titre: `Relance : ${rappel.nom} — ${rappel.titre}`,
+          date: rappel.date < jour ? jour : rappel.date, // en retard = aujourd'hui
+          etiquette,
+        })
+      }
+      try {
+        return { client: await noter(id), deja: !!existant }
+      } catch (e) {
+        // Marquée faite (ou client supprimé) pendant l'envoi : on la retire.
+        await modifier((d) => {
+          d.outlookARetirer = [...(d.outlookARetirer || []), { id, etiquette }]
+        })
+        viderRetraits()
+        throw e
+      }
+    } catch (e) {
+      throw erreurOutlook(e)
+    }
+  })
+  res.json(resultat)
+  viderRetraits()
+}))
+
+// « Fait » : écrit une seule clé, puis retire l'événement d'Outlook s'il existe.
 app.post('/api/clients/:id/rappels', routeClient(async (req, res) => {
   const cle = req.body?.cle
   if (typeof cle !== 'string' || !/^[\w:-]{3,80}$/.test(cle)) throw refus('Relance invalide.')
-  const data = await readData()
-  const i = data.clients.findIndex((c) => c.id === req.params.id)
-  if (i === -1) return res.status(404).json({ error: 'Introuvable' })
-  const c = data.clients[i]
-  data.clients[i] = { ...c, rappelsFaits: { ...c.rappelsFaits, [cle]: aujourdhui() } }
-  await writeData(data)
-  res.json(data.clients[i])
+  const { client, retraits } = await modifier((data) => {
+    const i = data.clients.findIndex((c) => c.id === req.params.id)
+    if (i === -1) throw Object.assign(new Error('Introuvable'), { status: 404 })
+    const c = data.clients[i]
+    data.clients[i] = { ...c, rappelsFaits: { ...c.rappelsFaits, [cle]: aujourdhui() } }
+    const n = retirerPerimes(data, i)
+    return { client: data.clients[i], retraits: n }
+  })
+  // « Fait » est déjà enregistré : si Outlook tarde, on n'attend pas après lui.
+  const enAttente = retraits > 0 &&
+    (await Promise.race([viderRetraits(), new Promise((r) => setTimeout(r, 6000, 1))])) > 0
+  res.json({ client, outlook: !retraits ? '' : enAttente ? 'en_attente' : 'retire' })
 }))
 
 app.delete('/api/clients/:id', async (req, res) => {
   const data = await readData()
-  const before = data.clients.length
-  data.clients = data.clients.filter((c) => c.id !== req.params.id)
-  if (data.clients.length === before) return res.status(404).json({ error: 'Introuvable' })
+  const i = data.clients.findIndex((c) => c.id === req.params.id)
+  if (i === -1) return res.status(404).json({ error: 'Introuvable' })
+  retirerPerimes(data, i, true)
+  data.clients.splice(i, 1)
   await writeData(data)
   res.json({ ok: true })
+  viderRetraits()
 })
 
 /* ---- Partenaires ---- */
@@ -427,31 +590,6 @@ app.delete('/api/posts/:id', async (req, res) => {
 })
 
 /* ---- Infolettre : abonnés + envoi d'un billet ---- */
-function escHtml(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-function postToHtml(post) {
-  const paras = String(post.contenu || '')
-    .split(/\n\s*\n/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map(
-      (p) =>
-        `<p style="margin:0 0 16px;font-size:16px;line-height:1.7;color:#191309;">${escHtml(p).replace(/\n/g, '<br>')}</p>`,
-    )
-    .join('')
-  const url = 'https://icigauthier-journal.netlify.app'
-  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;padding:8px 4px;">
-    <p style="font-family:monospace;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#b8894b;margin:0 0 6px;">Blog iciGauthier</p>
-    <h1 style="font-size:24px;line-height:1.2;color:#191309;margin:0 0 8px;">${escHtml(post.titre)}</h1>
-    ${post.extrait ? `<p style="font-style:italic;color:#173b34;font-size:16px;margin:0 0 18px;">${escHtml(post.extrait)}</p>` : ''}
-    ${paras}
-    <p style="margin:24px 0;"><a href="${url}" style="background:#173b34;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:100px;font-weight:bold;display:inline-block;">Lire sur le site →</a></p>
-    <hr style="border:none;border-top:1px solid #e2dbc9;margin:24px 0;">
-    <p style="font-size:12px;color:#6b6156;line-height:1.6;">Tu reçois ce courriel parce que tu t'es abonné au blog d'iciGauthier — Antoine Gauthier, agent hypothécaire niveau 1 (Shelto Inc., FSRA #13568). Pour te désabonner, réponds « STOP » à ce courriel.</p>
-  </div>`
-}
-
 app.delete('/api/subscribers/:email', async (req, res) => {
   const data = await readData()
   const email = decodeURIComponent(req.params.email).toLowerCase()
@@ -468,7 +606,7 @@ app.post('/api/newsletter/send', async (req, res) => {
     const i = posts.findIndex((p) => p.id === req.body?.postId)
     if (i === -1) return res.status(404).json({ error: 'Billet introuvable' })
     const testEmail = (req.body?.testEmail || '').trim()
-    const html = postToHtml(posts[i])
+    const html = postToHtml(posts[i], lireReglages(await readData()))
 
     // Envoi de test vers une seule adresse (ne marque pas le billet comme envoyé)
     if (testEmail) {
@@ -561,14 +699,11 @@ app.delete('/api/outlook/events/:id', async (req, res) => {
 })
 
 /* ---- Import automatique des leads (courriels du formulaire → fiches) ---- */
-function leadToClient(L, now) {
+function leadToClient(L, now, recuLe) {
   return {
     id: newId('cl_'), ...CLIENT_VIDE,
-    nom: L.nom || '', courriel: L.courriel || '', telephone: L.telephone || '',
+    ...nettoyer(champsDuLead(L, recuLe, process.env.MS_TIMEZONE)),
     etapes: { nouveau: aujourdhui() },
-    projet: L.projet || '', echeancier: L.echeancier || '', ville: L.ville || '',
-    source: L.source || 'Formulaire du site',
-    dossierFinmo: '', prochainSuivi: '',
     notes: L.message ? [{ date: aujourdhui(), text: 'Message du formulaire : ' + masquerNumeros(L.message) }] : [],
     cree: now, maj: now,
   }
@@ -667,6 +802,7 @@ function parseCommand(command) {
 
 app.post('/api/leads/scan', async (req, res) => {
   try {
+    viderRetraits() // relances faites pendant qu'Outlook était injoignable
     const data = await readData()
 
     // Première fois : ligne de départ = il y a 24 h. On ne risque pas d'importer
@@ -675,132 +811,119 @@ app.post('/api/leads/scan', async (req, res) => {
     if (!data.leadWatermark) {
       data.leadWatermark = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
     }
+    const depuis = data.leadWatermark
 
     let leads
     try {
-      leads = await outlook.fetchLeads(data.leadWatermark)
+      leads = await outlook.fetchLeads(depuis)
     } catch (e) {
       return res.json({ created: 0, needsAuth: true, error: e.message })
     }
-
-    const now = new Date().toISOString()
-    const newClients = []
-    let maxTs = data.leadWatermark
-    for (const item of leads) {
-      if ((item.receivedDateTime || '') > maxTs) maxTs = item.receivedDateTime
-      if (data.processedLeadEmails.includes(item.id)) continue
-      const client = leadToClient(item.lead || {}, now)
-      data.clients.unshift(client)
-      newClients.push(client)
-      data.processedLeadEmails.push(item.id)
-    }
-
-    // Commandes vocales (courriels « CRM: … » envoyés par le raccourci Siri)
-    const voiceTodos = []
-    const voiceEvents = []
-    let commands = []
-    try {
-      commands = await outlook.fetchCommands(data.leadWatermark)
-    } catch {
-      commands = [] // mail non autorisé : on ignore, déjà géré par les leads
-    }
+    // Commandes vocales, inscriptions, désabonnements : facultatifs.
+    const [commands, signups, unsubs] = await Promise.all(
+      [outlook.fetchCommands, outlook.fetchSubscriberSignups, outlook.fetchUnsubscribes].map((f) => f(depuis).catch(() => [])),
+    )
     let olConnected = false
-    if (commands.length) {
-      try {
-        olConnected = (await outlook.getStatus()).connected
-      } catch {
-        olConnected = false
+    if (commands.length) olConnected = await outlook.getStatus().then((x) => x.connected, () => false)
+
+    // Lire les courriels prend du temps : on relit les données maintenant, pour
+    // ne pas écraser une fiche enregistrée entre-temps.
+    const resultat = await modifier(async (data) => {
+      data.leadWatermark ||= depuis
+
+      const now = new Date().toISOString()
+      const newClients = []
+      let maxTs = data.leadWatermark
+      for (const item of leads) {
+        if ((item.receivedDateTime || '') > maxTs) maxTs = item.receivedDateTime
+        if (data.processedLeadEmails.includes(item.id)) continue
+        const client = leadToClient(item.lead || {}, now, item.receivedDateTime)
+        data.clients.unshift(client)
+        newClients.push(client)
+        data.processedLeadEmails.push(item.id)
       }
-    }
-    for (const item of commands) {
-      if ((item.receivedDateTime || '') > maxTs) maxTs = item.receivedDateTime
-      if (data.processedLeadEmails.includes(item.id)) continue
-      const parsed = parseCommand(item.command)
-      if (parsed.kind === 'todo') {
-        const todo = { id: newId('td_'), text: parsed.title, done: false, due: '', source: 'voix', cree: now, maj: now }
-        data.todos.unshift(todo)
-        voiceTodos.push(todo)
-      } else {
-        const ev = {
-          titre: parsed.title,
-          type: 'Rencontre client',
-          date: parsed.date,
-          heureDebut: parsed.heureDebut,
-          heureFin: '',
-          clientId: '',
-          lieu: '',
-          notes: 'Créé par commande vocale.',
-        }
-        let saved = null
-        if (olConnected) {
-          try {
-            saved = await outlook.createEvent(ev)
-          } catch {
-            saved = null
+
+      // Commandes vocales (courriels « CRM: … » envoyés par le raccourci Siri)
+      const voiceTodos = []
+      const voiceEvents = []
+      for (const item of commands) {
+        if ((item.receivedDateTime || '') > maxTs) maxTs = item.receivedDateTime
+        if (data.processedLeadEmails.includes(item.id)) continue
+        const parsed = parseCommand(item.command)
+        if (parsed.kind === 'todo') {
+          const todo = { id: newId('td_'), text: parsed.title, done: false, due: '', source: 'voix', cree: now, maj: now }
+          data.todos.unshift(todo)
+          voiceTodos.push(todo)
+        } else {
+          const ev = {
+            titre: parsed.title,
+            type: 'Rencontre client',
+            date: parsed.date,
+            heureDebut: parsed.heureDebut,
+            heureFin: '',
+            clientId: '',
+            lieu: '',
+            notes: 'Créé par commande vocale.',
           }
+          let saved = null
+          if (olConnected) {
+            try {
+              saved = await outlook.createEvent(ev)
+            } catch {
+              saved = null
+            }
+          }
+          if (!saved) {
+            saved = { id: newId('ev_'), ...ev, cree: now, maj: now }
+            data.events.unshift(saved)
+          }
+          voiceEvents.push(saved)
         }
-        if (!saved) {
-          saved = { id: newId('ev_'), ...ev, cree: now, maj: now }
-          data.events.unshift(saved)
+        data.processedLeadEmails.push(item.id)
+      }
+
+      // Inscriptions à l'infolettre (courriels « Nouvel abonné … »)
+      const newSubscribers = []
+      const knownEmails = new Set(data.subscribers.map((s) => s.email))
+      for (const item of signups) {
+        if ((item.receivedDateTime || '') > maxTs) maxTs = item.receivedDateTime
+        if (data.processedLeadEmails.includes(item.id)) continue
+        data.processedLeadEmails.push(item.id)
+        if (item.email && !knownEmails.has(item.email)) {
+          knownEmails.add(item.email)
+          const sub = { email: item.email, cree: now }
+          data.subscribers.push(sub)
+          newSubscribers.push(sub)
         }
-        voiceEvents.push(saved)
       }
-      data.processedLeadEmails.push(item.id)
-    }
 
-    // Inscriptions à l'infolettre (courriels « Nouvel abonné … »)
-    const newSubscribers = []
-    let signups = []
-    try {
-      signups = await outlook.fetchSubscriberSignups(data.leadWatermark)
-    } catch {
-      signups = []
-    }
-    const knownEmails = new Set(data.subscribers.map((s) => s.email))
-    for (const item of signups) {
-      if ((item.receivedDateTime || '') > maxTs) maxTs = item.receivedDateTime
-      if (data.processedLeadEmails.includes(item.id)) continue
-      data.processedLeadEmails.push(item.id)
-      if (item.email && !knownEmails.has(item.email)) {
-        knownEmails.add(item.email)
-        const sub = { email: item.email, cree: now }
-        data.subscribers.push(sub)
-        newSubscribers.push(sub)
+      // Désabonnements (réponses « STOP » d'un abonné → retrait automatique)
+      const unsubscribed = []
+      for (const item of unsubs) {
+        if ((item.receivedDateTime || '') > maxTs) maxTs = item.receivedDateTime
+        if (data.processedLeadEmails.includes(item.id)) continue
+        data.processedLeadEmails.push(item.id)
+        if (item.email && knownEmails.has(item.email)) {
+          knownEmails.delete(item.email)
+          data.subscribers = data.subscribers.filter((s) => s.email !== item.email)
+          unsubscribed.push(item.email)
+        }
       }
-    }
 
-    // Désabonnements (réponses « STOP » d'un abonné → retrait automatique)
-    const unsubscribed = []
-    let unsubs = []
-    try {
-      unsubs = await outlook.fetchUnsubscribes(data.leadWatermark)
-    } catch {
-      unsubs = []
-    }
-    for (const item of unsubs) {
-      if ((item.receivedDateTime || '') > maxTs) maxTs = item.receivedDateTime
-      if (data.processedLeadEmails.includes(item.id)) continue
-      data.processedLeadEmails.push(item.id)
-      if (item.email && knownEmails.has(item.email)) {
-        knownEmails.delete(item.email)
-        data.subscribers = data.subscribers.filter((s) => s.email !== item.email)
-        unsubscribed.push(item.email)
+      data.leadWatermark = maxTs
+      if (data.processedLeadEmails.length > 300) {
+        data.processedLeadEmails = data.processedLeadEmails.slice(-300)
       }
-    }
-
-    data.leadWatermark = maxTs
-    if (data.processedLeadEmails.length > 300) {
-      data.processedLeadEmails = data.processedLeadEmails.slice(-300)
-    }
-    await writeData(data)
-    res.json({
-      created: newClients.length,
-      newClients,
-      voice: { todos: voiceTodos, events: voiceEvents },
-      subscribersAdded: newSubscribers.length,
-      newSubscribers,
-      unsubscribed,
+      return {
+        created: newClients.length,
+        newClients,
+        voice: { todos: voiceTodos, events: voiceEvents },
+        subscribersAdded: newSubscribers.length,
+        newSubscribers,
+        unsubscribed,
+      }
     })
+    res.json(resultat)
   } catch (e) {
     res.status(500).json({ error: e.message })
   }

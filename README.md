@@ -32,7 +32,11 @@ ordinateur** (privé, conforme à la Loi 25 / PIPEDA).
     date de relance), vérifie, enregistre. L'historique est gardé.
   - **Documents** : demandé, reçu, vérifié. Les fichiers restent dans Finmo.
 - **À faire** : relances calculées toutes seules à partir des dates. « Préparer »
-  ouvre un brouillon ; **rien ne part sans toi**.
+  ouvre un brouillon ; **rien ne part sans toi**. « Envoyer à Outlook » copie la
+  relance dans ton calendrier à 9 h, une seule fois ; « Fait » la retire. Elle part
+  aussi si elle n'a plus lieu d'être (date changée, dossier perdu ou supprimé).
+- **Réglages** : ton nom, titre, firme et numéro de permis. Ils servent dans les
+  messages préparés et au bas de l'infolettre.
 - **Agenda** : calendrier mensuel. Clique un jour (ou « + Nouvelle rencontre »)
   pour ajouter une rencontre (titre, type, heure, client lié, lieu, notes).
   - **Sans connexion Outlook** : les rencontres restent dans le CRM ; le bouton
@@ -71,6 +75,23 @@ Outlook s'affiche dans le CRM.
 - **Partenaires** : tes prêteurs, notaires, courtiers immobiliers, références…
 - **Performance** : tes indicateurs (volume financé, valeur du pipeline, taux de
   conversion, suivis à faire) + répartition du pipeline.
+
+## 📥 Leads du formulaire du site
+
+Le courriel du formulaire contient `LEADv1:` suivi d'un JSON encodé en base64url.
+Champs lus par le CRM (tous facultatifs) :
+
+| Champ | Exemple |
+|---|---|
+| `nom`, `courriel`, `telephone`, `ville`, `projet`, `echeancier`, `message`, `source` | comme avant |
+| `province` | `"Ontario"` ou `"ON"` |
+| `typeRevenu` | `"Salarié temps plein"`, `"Travailleur autonome"`… |
+| `meilleurMoment` | `"En soirée"` |
+| `consentementContact` | `true` ou `false` (aussi `"oui"` / `"non"`) |
+| `consentementContactDate` | `"2026-03-08"` (sinon : date de réception) |
+
+Sans réponse claire, le consentement reste « pas encore demandé ». Il est séparé
+du consentement aux notes d'appel, que le formulaire ne remplit jamais.
 
 Pour poser des questions sur tes données (« quels suivis cette semaine ? »,
 « résume mes dossiers »…), utilise **l'application Claude** directement — le

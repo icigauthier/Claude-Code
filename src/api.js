@@ -35,6 +35,13 @@ export const api = {
   rappelFait: (id, cle) =>
     req(`/api/clients/${id}/rappels`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ cle }) }),
 
+  rappelOutlook: (id, cle) =>
+    req(`/api/clients/${id}/rappels/outlook`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ cle }) }),
+
+  // Réglages
+  saveReglages: (r) =>
+    req('/api/reglages', { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(r) }),
+
   // Partenaires
   createPartner: (p) =>
     req('/api/partners', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(p) }),

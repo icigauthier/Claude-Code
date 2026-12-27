@@ -1,5 +1,6 @@
 // Règles du parcours client — module partagé par le serveur ET l'interface.
-// Aucune dépendance : que des fonctions pures, faciles à tester (tests/).
+// Que des fonctions pures, faciles à tester (tests/).
+import { REGLAGES_DEPART, signature, titreEn } from './reglages.js'
 
 /* ---------- Étapes ---------- */
 export const STAGES = [
@@ -200,18 +201,33 @@ export function tousLesRappels(clients, today) {
     .sort((a, b) => a.date.localeCompare(b.date) || a.nom.localeCompare(b.nom))
 }
 
-/* ---------- Messages préparés (jamais envoyés par le CRM) ---------- */
-const SIGNATURE = {
-  fr: 'Antoine Gauthier\nAgent hypothécaire niveau 1\nShelto Inc., FSRA #13568',
-  en: 'Antoine Gauthier\nMortgage Agent Level 1\nShelto Inc., FSRA #13568',
+/* ---------- Relances envoyées dans Outlook ----------
+   client.outlookRappels = { [clé de la relance]: { id de l'événement } }.
+   L'étiquette, posée aussi sur l'événement, permet de le retrouver même si
+   son id est perdu : c'est ce qui empêche les doublons. */
+export const etiquetteRappel = (clientId, cle) => `${clientId}|${cle}`
+
+// Retire du dossier les événements dont la relance n'existe plus (faite,
+// document reçu, date changée, dossier perdu…) et les renvoie pour suppression.
+export function detacherOutlook(client, today, toutes = false) {
+  const actives = new Set(toutes ? [] : rappelsClient(client, today).map((r) => r.cle))
+  const garder = {}
+  const retraits = []
+  for (const [cle, ev] of Object.entries(client.outlookRappels || {})) {
+    if (actives.has(cle)) garder[cle] = ev
+    else retraits.push({ id: ev.id || '', etiquette: etiquetteRappel(client.id, cle) })
+  }
+  return { client: retraits.length ? { ...client, outlookRappels: garder } : client, retraits }
 }
+
+/* ---------- Messages préparés (jamais envoyés par le CRM) ---------- */
 export function dateLongue(iso, langue = 'fr') {
   return enDate(iso).toLocaleDateString(langue === 'en' ? 'en-CA' : 'fr-CA', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   })
 }
 
-export function preparerMessage(client, rappel) {
+export function preparerMessage(client, rappel, reglages = REGLAGES_DEPART) {
   const l = client.langue === 'anglais' ? 'en' : 'fr'
   const fr = l === 'fr'
   const prenom = (client.nom || '').trim().split(/\s+/)[0]
@@ -244,13 +260,13 @@ export function preparerMessage(client, rappel) {
   const salut = `${fr ? 'Bonjour' : 'Hello'}${prenom ? ' ' + prenom : ''},`
   return {
     sujet,
-    courriel: `${salut}\n\n${corps}\n\n${fr ? 'Au plaisir,' : 'Best regards,'}\n${SIGNATURE[l]}`,
-    texto: `${salut} ${corps}\n— Antoine Gauthier, ${fr ? 'agent hypothécaire' : 'Mortgage Agent'}`,
+    courriel: `${salut}\n\n${corps}\n\n${fr ? 'Au plaisir,' : 'Best regards,'}\n${signature(reglages, l)}`,
+    texto: `${salut} ${corps}\n— ${reglages.nom}, ${titreEn(reglages, l)}`,
   }
 }
 
 /* ---------- Lecture d'une note d'appel collée ---------- */
-const simplifier = (s) =>
+export const simplifier = (s) =>
   (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’]/g, "'").toLowerCase().trim()
 
 const MOIS = {

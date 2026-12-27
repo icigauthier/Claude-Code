@@ -14,6 +14,7 @@ const EMPTY = {
   prixVise: '', miseDeFonds: '', miseProvenance: '', emprunteurs: [], dettes: '',
   source: '', source_partner_id: '', renouvellement: '', dateCloture: '',
   consentementNotes: '', consentementDate: '',
+  meilleurMoment: '', consentementContact: '', consentementContactDate: '',
   dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
   documents: [], conditions: [], notes: [],
 }
@@ -146,6 +147,7 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
                 <Field label="Téléphone"><input type="tel" value={f.telephone} onChange={set('telephone')} /></Field>
                 <Field label="Courriel"><input type="email" value={f.courriel} onChange={set('courriel')} /></Field>
               </div>
+              <Field label="Meilleur moment pour appeler"><input value={f.meilleurMoment} onChange={set('meilleurMoment')} placeholder="Ex. : en soirée, après 18 h" /></Field>
               <div className="grid3">
                 <Field label="Langue">
                   <select value={f.langue} onChange={set('langue')}>
@@ -180,7 +182,7 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
                       placeholder={i === 0 ? f.nom || 'Nom' : 'Nom (au besoin)'}
                     />
                   </Field>
-                  <Field label="Type d’emploi"><Choix value={x.typeEmploi} onChange={setEmp(i, 'typeEmploi')} options={TYPES_EMPLOI} /></Field>
+                  <Field label="Type d’emploi ou de revenu"><Choix value={x.typeEmploi} onChange={setEmp(i, 'typeEmploi')} options={TYPES_EMPLOI} /></Field>
                   <Field label="Revenu annuel">
                     <Montant
                       value={x.revenu}
@@ -234,22 +236,10 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
                 </button>
               </div>
 
+              <h3 className="section-fiche">Consentement à être contacté</h3>
+              <Consentement f={f} maj={maj} champ="consentementContact" champDate="consentementContactDate" />
               <h3 className="section-fiche">Consentement aux notes d’appel</h3>
-              <div className="grid2">
-                <Field label="Consentement">
-                  <select
-                    value={f.consentementNotes}
-                    onChange={(e) => maj({ consentementNotes: e.target.value, consentementDate: e.target.value ? todayISO() : '' })}
-                  >
-                    <option value="">— Pas encore demandé —</option>
-                    <option value="oui">Oui</option>
-                    <option value="non">Non</option>
-                  </select>
-                </Field>
-                <Field label="Date de la réponse">
-                  <input type="date" value={f.consentementDate} onChange={set('consentementDate')} required={!!f.consentementNotes} disabled={!f.consentementNotes} />
-                </Field>
-              </div>
+              <Consentement f={f} maj={maj} champ="consentementNotes" champDate="consentementDate" />
             </>
           )}
 
@@ -313,6 +303,27 @@ function Field({ label, children }) {
       <span className="field__label">{label}</span>
       {children}
     </label>
+  )
+}
+
+// Une réponse et sa date. Chaque consentement a ses propres champs.
+function Consentement({ f, maj, champ, champDate }) {
+  return (
+    <div className="grid2">
+      <Field label="Consentement">
+        <select
+          value={f[champ]}
+          onChange={(e) => maj({ [champ]: e.target.value, [champDate]: e.target.value ? todayISO() : '' })}
+        >
+          <option value="">— Pas encore demandé —</option>
+          <option value="oui">Oui</option>
+          <option value="non">Non</option>
+        </select>
+      </Field>
+      <Field label="Date de la réponse">
+        <input type="date" value={f[champDate]} onChange={(e) => maj({ [champDate]: e.target.value })} required={!!f[champ]} disabled={!f[champ]} />
+      </Field>
+    </div>
   )
 }
 
