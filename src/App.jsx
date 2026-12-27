@@ -308,6 +308,9 @@ export default function App() {
   // Message envoyé par la personne : la relance est faite aussi.
   async function brouillonUtilise(b) {
     await majBrouillon(b, { statut: 'utilise' })
+    // Référent contacté : note au dossier et prochaine relance, comme « Contact fait ».
+    const partenaire = partners.find((p) => p.id === b.partnerId)
+    if (partenaire) await logContact(partenaire, { note: 'Message envoyé (agent Référents)', delayDays: partenaire.statut === 'gagne' ? 90 : 30 })
     if (b.rappelCle) await rappelFait({ id: `${b.clientId}|${b.rappelCle}`, clientId: b.clientId, cle: b.rappelCle })
   }
   async function noterAccord(accorde) {
@@ -644,6 +647,8 @@ export default function App() {
             <Agents
               brouillons={brouillons}
               clients={clients}
+              partners={partners}
+              onOpenPartner={setEditingPartner}
               reglages={reglages}
               onPreparer={preparerAgents}
               onChange={majBrouillon}

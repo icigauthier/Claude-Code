@@ -53,7 +53,10 @@ débloquer « Copier » et « Ouvrir le courriel ».
 
 - **Relances** : un message pour chaque relance due.
 - **Sans permis** (case dans Réglages) : aucun titre, firme ni numéro. Les messages
-  se préparent pour l'essai, mais l'envoi reste fermé.
+  aux clients se préparent pour l'essai, mais leur envoi reste fermé. Un message à un
+  référent peut partir : il dit que tu n'as pas encore ton permis et ne demande aucun client.
+- **Référents** : un message pour chaque partenaire à contacter ou à relancer (cinq premiers
+  contacts à la fois). « C'est envoyé » note le contact et fixe la prochaine relance.
 - **Conformité** : bloque un NAS, un permis manquant, une promesse d'approbation ou un
   taux chiffré. C'est une aide automatique, pas un avis de conformité.
 

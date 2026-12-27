@@ -45,7 +45,7 @@ export default function Settings({ reglages, onSave, children }) {
           J’ai mon permis et je suis rattaché à ma firme
         </label>
         {!f.aPermis && (
-          <p className="avis">Sans permis, seul ton nom paraît. Les messages se préparent pour l’essai, mais l’envoi reste fermé.</p>
+          <p className="avis">Sans permis, seul ton nom paraît. Les messages aux clients se préparent pour l’essai, mais leur envoi reste fermé.</p>
         )}
         {Object.entries(REGLAGES_LIBELLES).filter(([k]) => k === 'nom' || f.aPermis).map(([k, libelle]) => (
           <label className="field" key={k}>

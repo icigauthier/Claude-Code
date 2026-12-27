@@ -1,10 +1,12 @@
 // Agents du CRM : ils PRÉPARENT des brouillons, une personne approuve, et rien
 // ne part d'ici. Fonctions pures, partagées par le serveur et l'interface.
 import { masquerNumeros, plusJours, preparerMessage, rappelsClient, simplifier } from './parcours.js'
-import { REGLAGES_DEPART } from './reglages.js'
+import { messageReferent } from './referents.js'
+import { REGLAGES_DEPART, signature } from './reglages.js'
 
 export const AGENTS = [
   { key: 'relances', icon: '⏰', nom: 'Relances', role: 'Un message pour chaque relance due' },
+  { key: 'referents', icon: '🤝', nom: 'Référents', role: 'Un message pour chaque partenaire à contacter' },
   { key: 'conformite', icon: '🛡️', nom: 'Conformité', role: 'Vérifie chaque brouillon avant toi' },
   { key: 'appels', icon: '📞', nom: 'Appels', bientot: true, role: 'Transformera un appel en fiche' },
   { key: 'documents', icon: '📂', nom: 'Documents', bientot: true, role: 'Suivra ce qui manque au dossier' },
@@ -27,16 +29,48 @@ function brouillonsRelances(clients, reglages, today) {
   )
 }
 
+/* ---------- Agent Référents ----------
+   Lit la section Partenaires sans rien y changer. Au plus MAX_INTROS premiers
+   contacts ouverts à la fois, pour ne pas t'inonder. */
+const MAX_INTROS = 5
+function brouillonsReferents(partners, brouillons, reglages, today) {
+  const connus = new Map(brouillons.map((b) => [b.cle, b.statut]))
+  const enAttente = (cle) => connus.get(cle) === 'a_approuver' || connus.get(cle) === 'approuve'
+  const cleIntro = (p) => `referents|${p.id}|intro`
+  const du = (p) => !p.date_relance || p.date_relance <= today
+  const nouveau = (p) => !['relancer', 'gagne', 'non_interesse'].includes(p.statut)
+  let places = MAX_INTROS - partners.filter((p) => nouveau(p) && du(p) && enAttente(cleIntro(p))).length
+
+  return partners.flatMap((p) => {
+    if (p.statut === 'non_interesse' || !du(p)) return []
+    const moment = nouveau(p) ? 'intro' : p.statut === 'gagne' ? 'gagne' : 'suivi'
+    if (moment !== 'intro' && !p.date_relance) return []
+    const cle = moment === 'intro' ? cleIntro(p) : `referents|${p.id}|${p.date_relance}`
+    if (moment === 'intro' && !connus.has(cle) && places-- <= 0) return []
+    const m = messageReferent(p, moment, reglages)
+    const type = p.courriel || !p.telephone ? 'courriel' : 'texto'
+    return [{
+      agent: 'referents', cle, type, partnerId: p.id, moment,
+      sujet: type === 'courriel' ? m.sujet : '',
+      texte: type === 'courriel'
+        ? `${m.salut}\n\n${m.corps}\n\n${m.fin}\n${signature(reglages, m.langue)}`
+        : `${m.salut} ${m.corps.replace(/\n+/g, ' ')}\n— ${signature(reglages, m.langue).replace(/\n/g, ', ')}`,
+    }]
+  })
+}
+
 /* ---------- Passage des agents ----------
    Renvoie la nouvelle liste. Une même relance n'est jamais préparée deux fois,
    même refusée. Si le dossier a changé depuis (document reçu, date déplacée),
    le message est refait et doit être approuvé de nouveau. */
 const GARDER_JOURS = 180
-export function passerAgents({ clients = [], brouillons = [], reglages = REGLAGES_DEPART }, today, nouvelId) {
+export function passerAgents({ clients = [], partners = [], brouillons = [], reglages = REGLAGES_DEPART }, today, nouvelId) {
   const prepares = new Map(
-    brouillonsRelances(clients, reglages, today).map((b) => [b.cle, b]),
+    [...brouillonsRelances(clients, reglages, today), ...brouillonsReferents(partners, brouillons, reglages, today)]
+      .map((b) => [b.cle, b]),
   )
   const idsClients = new Set(clients.map((c) => c.id))
+  const idsPartners = new Set(partners.map((p) => p.id))
   const limite = plusJours(today, -GARDER_JOURS)
   const liste = []
   let changes = 0
@@ -46,6 +80,7 @@ export function passerAgents({ clients = [], brouillons = [], reglages = REGLAGE
     const ouvert = b.statut === 'a_approuver' || b.statut === 'approuve'
     const perime =
       (b.clientId && !idsClients.has(b.clientId)) ||
+      (b.partnerId && !idsPartners.has(b.partnerId)) ||
       (ouvert && !neuf) || // relance déjà faite ailleurs
       (!ouvert && !neuf && b.decideLe < limite)
     if (perime) {
@@ -72,8 +107,13 @@ const empreinte = (b) => JSON.stringify([b.type, b.sujet, b.texte])
 const PROMESSES = /garanti|guarantee|approbation (assuree|automatique|certaine)|(assured|automatic) approval|meilleurs? taux|plus bas taux|taux les? plus bas|(best|lowest) rates?|sans refus|jamais refuse|aucun refus|tout le monde est (approuve|accepte)|everyone is approved/
 // Sans permis : ne pas se présenter comme agent.
 const SE_PRESENTE = /\b(je suis|i am|i'm|ton|ta|votre|your|notre)\b[^.!?\n]{0,40}\b(agente?|courtiere?|conseillere?|specialiste|mortgage (agent|broker|specialist))\b[^.!?\n]{0,15}(hypothe|pret)|\b(je suis|i am|i'm) [^.!?\n]{0,15}(agente?|courtiere?)\s*$|your mortgage (agent|broker)|i am a mortgage/
+const DIT_SANS_PERMIS = /pas encore mon permis|don't have my licen[cs]e yet/
+const DEMANDE_CLIENTS = /\b(refere|envoie|recommande|presente)[a-z-]*\b[^.!?\n]*\bclient|\bvos clients\b|\btes clients\b|\breferences?\b|\b(refer|send)\b[^.!?\n]*\b(clients?|me)\b|\breferrals?\b|\byour clients\b/
 const NEGATION = /\b(pas|jamais|aucune?|not|never|no|cannot)\b[^.!?]*garanti|\b(pas|jamais|aucune?|not|never|no|cannot)\b[^.!?]*guarantee/
-export function verifier(b, { client, reglages = REGLAGES_DEPART } = {}) {
+// Sans permis, écrire à un client reste fermé ; se présenter à un référent est permis.
+export const peutEnvoyer = (b, reglages) => reglages.aPermis || !!b.partnerId
+
+export function verifier(b, { client, partenaire, reglages = REGLAGES_DEPART } = {}) {
   const out = []
   const bloque = (texte) => out.push({ niveau: 'bloque', texte })
   const attention = (texte) => out.push({ niveau: 'attention', texte })
@@ -92,7 +132,7 @@ export function verifier(b, { client, reglages = REGLAGES_DEPART } = {}) {
     .filter(([k]) => !contient(reglages[k])).map(([, x]) => x)
   if (manque.length) bloque(`Il manque ${manque.join(', ')}.`)
   if (!reglages.aPermis) {
-    attention('Essai seulement : l’envoi s’ouvrira quand tu auras ton permis.')
+    if (!peutEnvoyer(b, reglages)) attention('Essai seulement : l’envoi s’ouvrira quand tu auras ton permis.')
     if ([reglages.titre, reglages.titreAnglais, reglages.permis, reglages.firme].some((x) => x && contient(x)) || phrases.some((p) => SE_PRESENTE.test(p.replaceAll('’', "'")))) {
       bloque('Tu te présentes comme agent, mais tu n’as pas encore ton permis. Retire le titre, la firme et le numéro.')
     }
@@ -104,7 +144,21 @@ export function verifier(b, { client, reglages = REGLAGES_DEPART } = {}) {
     bloque('Un taux chiffré apparaît. Retire-le ou fais-le valider par ta firme.')
   } else if (/\d\s*%/.test(brut)) attention('Un pourcentage apparaît : vérifie qu’il est exact et à jour.')
 
-  if (!client) bloque('Ce client n’existe plus.')
+  if (b.partnerId) {
+    if (!partenaire) bloque('Ce partenaire n’existe plus.')
+    else {
+      if (partenaire.statut === 'non_interesse') bloque('Ce partenaire n’est pas intéressé.')
+      if (!partenaire[b.type === 'texto' ? 'telephone' : 'courriel']) {
+        attention(b.type === 'texto' ? 'Aucun téléphone dans la fiche.' : 'Aucun courriel dans la fiche : utilise « Copier ».')
+      }
+    }
+    if (!reglages.aPermis) {
+      const u = t.replaceAll('’', "'")
+      if (!DIT_SANS_PERMIS.test(u)) bloque('Dis clairement que tu n’as pas encore ton permis (« je n’ai pas encore mon permis »).')
+      if (DEMANDE_CLIENTS.test(u)) bloque('Tu sembles demander des clients. Attends d’avoir ton permis.')
+    }
+    if (b.moment === 'intro') attention('Premier contact par écrit : la loi anti-pourriel peut demander un consentement. Un appel est souvent plus simple.')
+  } else if (!client) bloque('Ce client n’existe plus.')
   else {
     if (client.consentementContact === 'non') bloque('Ce client a refusé d’être contacté.')
     else if (client.consentementContact !== 'oui') attention('Aucun consentement à être contacté n’est noté dans la fiche.')

@@ -69,6 +69,12 @@ const clients = [
 const partners = [{
   id: 'pa_demo1', nom: 'Agence Immobilière Fictive', industrie: 'agent_immo', langue: 'bilingue',
   telephone: '613-555-0199', site_web: '', notes: '', statut: 'gagne', date_relance: j(3), cree: iso(-60), maj: iso(-6),
+}, {
+  id: 'pa_demo2', nom: 'Notaire Fictif', industrie: 'notaire', langue: 'francais',
+  telephone: '', site_web: '', notes: '', statut: 'a_contacter', date_relance: '', cree: iso(-2), maj: iso(-2),
+}, {
+  id: 'pa_demo3', nom: 'Sample Accounting', industrie: 'comptable', langue: 'anglais',
+  telephone: '613-555-0198', site_web: '', notes: '', statut: 'relancer', date_relance: j(-1), cree: iso(-31), maj: iso(-31),
 }]
 
 await fs.rm(dossier, { recursive: true, force: true })

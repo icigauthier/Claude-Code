@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AGENTS, TYPES, estBloque, lienEnvoi, verifier } from '../agents.js'
+import { AGENTS, TYPES, estBloque, lienEnvoi, peutEnvoyer, verifier } from '../agents.js'
+import { PARTNER_INDUSTRY_MAP } from '../constants.js'
 import { fmtDate } from '../format.js'
 
 const ONGLETS = [
@@ -10,7 +11,7 @@ const ONGLETS = [
 const dansOnglet = (b, o) => (o === 'historique' ? b.statut === 'refuse' || b.statut === 'utilise' : b.statut === o)
 
 // Les agents préparent, tu décides. Rien n'est envoyé par le CRM.
-export default function Agents({ brouillons, clients, reglages, onPreparer, onChange, onUtilise, onOpenClient }) {
+export default function Agents({ brouillons, clients, partners, reglages, onPreparer, onChange, onUtilise, onOpenClient, onOpenPartner }) {
   const [onglet, setOnglet] = useState('a_approuver')
   const [enCours, setEnCours] = useState(true)
   const [info, setInfo] = useState('')
@@ -67,26 +68,29 @@ export default function Agents({ brouillons, clients, reglages, onPreparer, onCh
           key={b.id + b.origine}
           b={b}
           client={clients.find((c) => c.id === b.clientId)}
+          partenaire={partners.find((p) => p.id === b.partnerId)}
           reglages={reglages}
           onChange={onChange}
           onUtilise={onUtilise}
           onOpenClient={onOpenClient}
+          onOpenPartner={onOpenPartner}
         />
       )) : <p className="agents__vide">{enCours ? 'Préparation…' : ONGLETS.find(([k]) => k === onglet)[2]}</p>}
     </div>
   )
 }
 
-function Brouillon({ b, client, reglages, onChange, onUtilise, onOpenClient }) {
+function Brouillon({ b, client, partenaire, reglages, onChange, onUtilise, onOpenClient, onOpenPartner }) {
   const [edition, setEdition] = useState(null) // { sujet, texte } pendant la modification
   const [occupe, setOccupe] = useState(false)
   const [info, setInfo] = useState('')
   const vu = edition || b
   const agent = AGENTS.find((a) => a.key === b.agent)
-  const constats = verifier({ ...b, ...edition }, { client, reglages })
+  const constats = verifier({ ...b, ...edition }, { client, partenaire, reglages })
+  const ouvert = peutEnvoyer(b, reglages)
   const bloque = estBloque(constats)
   const fini = b.statut === 'refuse' || b.statut === 'utilise'
-  const lien = b.statut === 'approuve' && reglages.aPermis ? lienEnvoi(client, b.type, b.sujet, b.texte) : ''
+  const lien = b.statut === 'approuve' && ouvert ? lienEnvoi(client || partenaire, b.type, b.sujet, b.texte) : ''
   const texteCopie = b.type === 'courriel' ? `${b.sujet}\n\n${b.texte}` : b.texte
 
   async function faire(fn) {
@@ -122,6 +126,8 @@ function Brouillon({ b, client, reglages, onChange, onUtilise, onOpenClient }) {
       <header className="brouillon__tete">
         <span className="brouillon__agent">{agent?.icon} {agent?.nom} · {TYPES[b.type]}</span>
         {client && <button type="button" className="ref-link" onClick={() => onOpenClient(client)}>{client.nom || 'Sans nom'}</button>}
+        {partenaire && <button type="button" className="ref-link" onClick={() => onOpenPartner(partenaire)}>{partenaire.nom || 'Sans nom'}</button>}
+        {partenaire && <span className="brouillon__agent">{PARTNER_INDUSTRY_MAP[partenaire.industrie] || 'Autre'}</span>}
         <small>
           {b.statut === 'refuse' ? `Refusé le ${fmtDate(b.decideLe)}`
             : b.statut === 'utilise' ? `Terminé le ${fmtDate(b.decideLe)}`
@@ -177,9 +183,9 @@ function Brouillon({ b, client, reglages, onChange, onUtilise, onOpenClient }) {
         )}
         {b.statut === 'approuve' && !edition && (
           <>
-            <button type="button" className="btn btn--ghost" disabled={bloque || !reglages.aPermis} onClick={copier}>Copier</button>
+            <button type="button" className="btn btn--ghost" disabled={bloque || !ouvert} onClick={copier}>Copier</button>
             <button type="button" className="btn btn--ghost" disabled={occupe || bloque} onClick={() => faire(() => onUtilise(b))}>
-              {reglages.aPermis ? 'C’est envoyé' : 'Marquer fait (essai)'}
+              {ouvert ? 'C’est envoyé' : 'Marquer fait (essai)'}
             </button>
             {lien && !bloque && <a className="btn btn--primary" href={lien}>{b.type === 'texto' ? 'Ouvrir le texto' : 'Ouvrir le courriel'}</a>}
           </>

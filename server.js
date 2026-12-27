@@ -288,7 +288,8 @@ app.patch('/api/agents/brouillons/:id', routeClient(async (req, res) => {
     if (statut === 'utilise' && b.statut !== 'approuve') throw refus('Approuve ce brouillon d’abord.')
     if (statut === 'approuve') {
       const client = data.clients.find((c) => c.id === b.clientId)
-      const constats = verifier(b, { client, reglages: lireReglages(data) })
+      const partenaire = data.partners.find((p) => p.id === b.partnerId)
+      const constats = verifier(b, { client, partenaire, reglages: lireReglages(data) })
       if (estBloque(constats)) throw refus(constats.find((x) => x.niveau === 'bloque').texte)
     }
     Object.assign(b, { statut, decideLe: statut === 'a_approuver' ? '' : aujourdhui(), refait: false })

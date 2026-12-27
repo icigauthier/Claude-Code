@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { estBloque, lienEnvoi, passerAgents, verifier } from '../src/agents.js'
+import { estBloque, lienEnvoi, passerAgents, peutEnvoyer, verifier } from '../src/agents.js'
 import { REGLAGES_DEPART, signature } from '../src/reglages.js'
 
 const T = '2026-03-10'
@@ -93,6 +93,47 @@ test('sans permis : relances préparées pour l’essai, sans titre', () => {
   for (const x of ['Je suis là pour vous aider.', 'Parlez à votre courtier immobilier.']) assert.equal(non(x), false, x)
 })
 
+test('référents : qui contacter, sans doublon ni inondation', () => {
+  const p = (id, x) => ({ id, nom: 'Partenaire ' + id, industrie: 'notaire', langue: 'francais', telephone: '', statut: 'a_contacter', date_relance: '', ...x })
+  const go = (partners, brouillons = [], reglages = REGLAGES_DEPART) => passerAgents({ partners, brouillons, reglages }, T, () => 'r' + ++n)
+  const r = go([
+    p('a'), p('b', { statut: 'relancer', date_relance: T, telephone: '613-555-0100', langue: 'anglais' }), p('c', { statut: 'gagne', date_relance: '2026-03-01' }),
+    p('d', { statut: 'relancer', date_relance: '2026-03-11' }), p('e', { statut: 'non_interesse', date_relance: T }), p('f', { statut: 'gagne' }),
+  ])
+  assert.deepEqual(r.liste.map((b) => [b.partnerId, b.moment, b.type]), [['a', 'intro', 'courriel'], ['b', 'suivi', 'texto'], ['c', 'gagne', 'courriel']])
+
+  const huit = Array.from({ length: 8 }, (_, i) => p('x' + i))
+  const r1 = go(huit)
+  assert.equal(r1.liste.length, 5, 'cinq premiers contacts à la fois')
+  assert.equal(go(huit, r1.liste).change, false)
+  const r2 = go(huit, r1.liste.map((b, i) => (i < 2 ? { ...b, statut: 'refuse', decideLe: T } : b)))
+  assert.equal(r2.ajoutes, 2, 'une décision libère une place')
+  assert.equal(go(huit.map((x) => ({ ...x, statut: 'relancer', date_relance: '2026-04-09' })), r1.liste).liste.length, 0, 'contacté ailleurs')
+  assert.equal(go([], r1.liste.map((b) => ({ ...b, statut: 'utilise', decideLe: T }))).liste.length, 0, 'partenaire supprimé')
+})
+
+test('référents : tous les messages passent, avec et sans permis', () => {
+  const SANS = REGLAGES_DEPART
+  for (const reglages of [SANS, AVEC]) for (const langue of ['francais', 'anglais', 'bilingue']) for (const industrie of ['agent_immo', 'comptable', 'notaire', 'assureur', 'autre'])
+    for (const statut of ['a_contacter', 'relancer', 'gagne']) for (const telephone of ['', '613-555-0100']) {
+      const partenaire = { id: 'p', nom: 'Fictif', langue, industrie, statut, telephone, date_relance: T }
+      const [b] = passerAgents({ partners: [partenaire], reglages }, T, () => 'z').liste
+      const constats = verifier(b, { partenaire, reglages })
+      assert.equal(estBloque(constats), false, JSON.stringify([constats, b.texte]))
+      if (!reglages.aPermis) assert.ok(![SANS.titre, SANS.titreAnglais, SANS.firme, SANS.permis].some((x) => b.texte.includes(x)))
+      assert.equal(peutEnvoyer(b, reglages), true)
+    }
+  const partenaire = { id: 'p', statut: 'relancer' }
+  const v = (x, qui = partenaire) => estBloque(verifier({ type: 'courriel', partnerId: 'p', texte: `${x}\n${SANS.nom}` }, { partenaire: qui, reglages: SANS }))
+  const dit = 'Je n’ai pas encore mon permis. '
+  assert.equal(v(dit), false)
+  assert.equal(v('Bonjour'), true, 'doit dire qu’il n’a pas son permis')
+  for (const x of ['Envoyez-moi vos clients.', 'Pouvez-vous me référer un client ?', 'Send me clients', 'Je cherche des références.']) assert.equal(v(dit + x), true, x)
+  assert.equal(v(dit, null), true)
+  assert.equal(v(dit, { ...partenaire, statut: 'non_interesse' }), true)
+  assert.equal(peutEnvoyer({ clientId: 'c' }, SANS), false)
+})
+
 test('liens : courriel et texto encodés', () => {
   assert.equal(lienEnvoi(bruno(), 'courriel', 'A&B', 'x\ny'), 'mailto:b%40example.com?subject=A%26B&body=x%0D%0Ay')
   assert.match(lienEnvoi(bruno(), 'texto', '', 'é'), /^sms:6135550102\?&body=/)
@@ -131,7 +172,7 @@ after(async () => {
 test('serveur : préparer, modifier, approuver, terminer', async () => {
   // Deux onglets en même temps : pas de doublon.
   const [a, z] = await Promise.all([req('POST', '/api/agents/preparer'), req('POST', '/api/agents/preparer')])
-  assert.equal(a.json.ajoutes + z.json.ajoutes, 1)
+  assert.equal(a.json.ajoutes + z.json.ajoutes, 2)
   const b = a.json.brouillons.find((x) => x.agent === 'relances')
   const maj = (patch, id = b.id) => req('PATCH', `/api/agents/brouillons/${id}`, patch)
 
