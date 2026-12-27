@@ -1,0 +1,194 @@
+import { useEffect, useState } from 'react'
+import { AGENTS, TYPES, estBloque, lienEnvoi, verifier } from '../agents.js'
+import { fmtDate } from '../format.js'
+
+const ONGLETS = [
+  ['a_approuver', 'À approuver', 'Rien à approuver. Tes agents sont à jour.'],
+  ['approuve', 'Prêts à envoyer', 'Les brouillons que tu approuves arrivent ici.'],
+  ['historique', 'Historique', 'Aucune décision pour l’instant.'],
+]
+const dansOnglet = (b, o) => (o === 'historique' ? b.statut === 'refuse' || b.statut === 'utilise' : b.statut === o)
+
+// Les agents préparent, tu décides. Rien n'est envoyé par le CRM.
+export default function Agents({ brouillons, clients, reglages, onPreparer, onChange, onUtilise, onOpenClient }) {
+  const [onglet, setOnglet] = useState('a_approuver')
+  const [enCours, setEnCours] = useState(true)
+  const [info, setInfo] = useState('')
+
+  async function lancer(manuel) {
+    setEnCours(true)
+    try {
+      const n = await onPreparer()
+      setInfo(n ? `${n} nouveau${n > 1 ? 'x' : ''} brouillon${n > 1 ? 's' : ''}` : manuel ? 'Rien de nouveau à préparer.' : '')
+    } catch (e) {
+      setInfo(e.message)
+    } finally {
+      setEnCours(false)
+    }
+  }
+  // À l'ouverture de la page : les agents mettent leurs brouillons à jour.
+  useEffect(() => {
+    lancer(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const visibles = brouillons.filter((b) => dansOnglet(b, onglet))
+  return (
+    <div className="agents">
+      <div className="agents__equipe">
+        {AGENTS.map((a) => (
+          <div key={a.key} className={`agent ${a.bientot ? 'agent--bientot' : ''}`}>
+            <span className="agent__icone" aria-hidden="true">{a.icon}</span>
+            <div>
+              <strong>{a.nom}</strong>{a.bientot && <small className="agent__etat">Bientôt</small>}
+              <p>{a.role}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="agents__barre">
+        <div className="onglets">
+          {ONGLETS.map(([k, libelle]) => (
+            <button key={k} type="button" className={onglet === k ? 'is-active' : ''} onClick={() => setOnglet(k)}>
+              {libelle} ({brouillons.filter((b) => dansOnglet(b, k)).length})
+            </button>
+          ))}
+        </div>
+        <span role="status">{info}</span>
+        <button type="button" className="btn btn--ghost" disabled={enCours} onClick={() => lancer(true)}>
+          {enCours ? 'Préparation…' : 'Lancer les agents'}
+        </button>
+      </div>
+
+      {visibles.length ? visibles.map((b) => (
+        <Brouillon
+          // Nouveau texte (refait par l'agent) = carte remise à neuf.
+          key={b.id + b.origine}
+          b={b}
+          client={clients.find((c) => c.id === b.clientId)}
+          clients={clients}
+          reglages={reglages}
+          onChange={onChange}
+          onUtilise={onUtilise}
+          onOpenClient={onOpenClient}
+        />
+      )) : <p className="agents__vide">{enCours ? 'Préparation…' : ONGLETS.find(([k]) => k === onglet)[2]}</p>}
+    </div>
+  )
+}
+
+function Brouillon({ b, client, clients, reglages, onChange, onUtilise, onOpenClient }) {
+  const [edition, setEdition] = useState(null) // { sujet, texte } pendant la modification
+  const [occupe, setOccupe] = useState(false)
+  const [info, setInfo] = useState('')
+  const vu = edition || b
+  const agent = AGENTS.find((a) => a.key === b.agent)
+  const constats = verifier({ ...b, ...edition }, { client, clients, reglages })
+  const bloque = estBloque(constats)
+  const fini = b.statut === 'refuse' || b.statut === 'utilise'
+  const lien = b.statut === 'approuve' ? lienEnvoi(client, b.type, b.sujet, b.texte) : ''
+  const texteCopie = b.type === 'courriel' || b.type === 'infolettre' ? `${b.sujet}\n\n${b.texte}` : b.texte
+
+  async function faire(fn) {
+    setOccupe(true)
+    setInfo('')
+    try {
+      await fn()
+    } catch (e) {
+      setInfo(e.message)
+    } finally {
+      setOccupe(false)
+    }
+  }
+  const decider = (statut) => faire(async () => {
+    await onChange(b, { ...edition, statut })
+    setEdition(null)
+  })
+  const enregistrer = () => faire(async () => {
+    await onChange(b, edition)
+    setEdition(null)
+  })
+  async function copier() {
+    try {
+      await navigator.clipboard.writeText(texteCopie)
+      setInfo('Copié.')
+    } catch {
+      setInfo('Copie impossible : sélectionne le texte à la main.')
+    }
+  }
+
+  return (
+    <article className="brouillon">
+      <header className="brouillon__tete">
+        <span className="brouillon__agent">{agent?.icon} {agent?.nom} · {TYPES[b.type]}</span>
+        {client && <button type="button" className="ref-link" onClick={() => onOpenClient(client)}>{client.nom || 'Sans nom'}</button>}
+        <small>
+          {b.statut === 'refuse' ? `Refusé le ${fmtDate(b.decideLe)}`
+            : b.statut === 'utilise' ? `Terminé le ${fmtDate(b.decideLe)}`
+              : b.modifie ? 'Modifié par toi' : ''}
+        </small>
+      </header>
+      {b.refait && <p className="avis">Le dossier ou tes réglages ont changé : le message a été refait. Relis-le.</p>}
+      {edition ? (
+        <>
+          {b.type !== 'texto' && (
+            <label className="field">
+              <span className="field__label">{b.type === 'publication' ? 'Titre (non publié)' : 'Objet'}</span>
+              <input value={edition.sujet} maxLength={300} onChange={(e) => setEdition({ ...edition, sujet: e.target.value })} />
+            </label>
+          )}
+          <label className="field">
+            <span className="field__label">Message</span>
+            <textarea rows={12} maxLength={10000} value={edition.texte} onChange={(e) => setEdition({ ...edition, texte: e.target.value })} />
+          </label>
+        </>
+      ) : (
+        <>
+          {vu.sujet && <h3>{vu.sujet}</h3>}
+          <pre>{vu.texte}</pre>
+        </>
+      )}
+
+      {!fini && (
+        <ul className="constats" aria-label="Vérification de conformité">
+          {constats.length ? constats.map((x) => (
+            <li key={x.texte} className={`constat constat--${x.niveau}`}>
+              <strong>{x.niveau === 'bloque' ? 'À corriger' : 'À vérifier'}</strong> {x.texte}
+            </li>
+          )) : <li className="constat constat--ok"><strong>Conformité</strong> Rien à signaler par la vérification automatique.</li>}
+        </ul>
+      )}
+
+      <footer className="brouillon__pied">
+        <span role="status">{info}</span>
+        {edition ? (
+          <>
+            <button type="button" className="btn btn--ghost" disabled={occupe} onClick={() => setEdition(null)}>Annuler</button>
+            <button type="button" className="btn btn--ghost" disabled={occupe} onClick={enregistrer}>Enregistrer</button>
+          </>
+        ) : !fini && (
+          <button type="button" className="btn btn--ghost" disabled={occupe} onClick={() => setEdition({ sujet: b.sujet, texte: b.texte })}>Modifier</button>
+        )}
+        {b.statut === 'a_approuver' && (
+          <>
+            {!edition && <button type="button" className="btn btn--ghost" disabled={occupe} onClick={() => decider('refuse')}>Refuser</button>}
+            <button type="button" className="btn btn--primary" disabled={occupe || bloque} onClick={() => decider('approuve')}>Approuver</button>
+          </>
+        )}
+        {b.statut === 'approuve' && !edition && (
+          <>
+            <button type="button" className="btn btn--ghost" onClick={copier}>Copier</button>
+            <button type="button" className="btn btn--ghost" disabled={occupe} onClick={() => faire(() => onUtilise(b))}>
+              {b.clientId || b.type === 'infolettre' ? 'C’est envoyé' : 'C’est publié'}
+            </button>
+            {lien && !bloque && <a className="btn btn--primary" href={lien}>{b.type === 'texto' ? 'Ouvrir le texto' : 'Ouvrir le courriel'}</a>}
+          </>
+        )}
+        {b.statut === 'refuse' && (
+          <button type="button" className="btn btn--ghost" disabled={occupe} onClick={() => decider('a_approuver')}>Remettre à approuver</button>
+        )}
+      </footer>
+    </article>
+  )
+}

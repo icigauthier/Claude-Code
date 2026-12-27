@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { preparerMessage } from '../parcours.js'
+import { lienEnvoi } from '../agents.js'
 import OutlookButton from './OutlookButton.jsx'
 
 // Prépare un message. Le CRM n'envoie RIEN : il ouvre ton logiciel de courriel
@@ -20,11 +21,7 @@ export default function MessageModal({ client, rappel, reglages, onClose, onDone
 
   const parCourriel = canal === 'courriel'
   const corps = parCourriel ? courriel : texto
-  const enc = encodeURIComponent
-  const lien = parCourriel
-    ? client.courriel &&
-      `mailto:${enc(client.courriel)}?subject=${enc(sujet)}&body=${enc(corps.replace(/\n/g, '\r\n'))}`
-    : client.telephone && `sms:${client.telephone.replace(/[^\d+]/g, '')}?&body=${enc(corps)}`
+  const lien = lienEnvoi(client, canal, sujet, corps)
 
   async function copier() {
     try {

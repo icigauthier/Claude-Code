@@ -15,6 +15,7 @@ import {
 import { lireReglages, validerReglages } from './src/reglages.js'
 import { postToHtml } from './infolettre.js'
 import { champsDuLead } from './leads.js'
+import { estBloque, passerAgents, verifier } from './src/agents.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT || 4321
@@ -65,7 +66,7 @@ async function modifier(fn) {
   })
 }
 app.use(
-  ['clients', 'partners', 'events', 'todos', 'finances', 'subscribers', 'reglages'].map((x) => '/api/' + x),
+  ['clients', 'partners', 'events', 'todos', 'finances', 'subscribers', 'reglages', 'agents', 'accord-firme'].map((x) => '/api/' + x),
   (req, res, next) => {
     // Les relances parlent à Outlook : elles prennent le verrou elles-mêmes.
     if (req.method === 'GET' || /\/rappels\b/.test(req.path)) return next()
@@ -114,6 +115,16 @@ app.put('/api/reglages', async (req, res) => {
   data.reglages = reglages
   await writeData(data)
   res.json(reglages)
+})
+
+// Mode essai : une bannière rappelle « clients fictifs seulement » tant que
+// l'accord de la firme n'est pas noté ici.
+app.put('/api/accord-firme', async (req, res) => {
+  if (typeof req.body?.accorde !== 'boolean') return res.status(400).json({ error: 'Réponse invalide.' })
+  const data = await readData()
+  data.accordFirme = req.body.accorde ? aujourdhui() : ''
+  await writeData(data)
+  res.json({ accordFirme: data.accordFirme })
 })
 
 /* ---- Clients ---- */
@@ -245,6 +256,45 @@ app.post('/api/clients/:id/notes', routeClient(async (req, res) => {
   await writeData(data)
   res.status(201).json(data.clients[i])
   viderRetraits()
+}))
+
+/* ---- Agents ----
+   Ils préparent, une personne décide. Aucune de ces routes n'envoie quoi que
+   ce soit, et la conformité est revérifiée ici au moment d'approuver. */
+app.post('/api/agents/preparer', async (req, res) => {
+  const data = await readData()
+  const r = passerAgents({ ...data, reglages: lireReglages(data) }, aujourdhui(), () => newId('br_'))
+  if (r.change) {
+    data.brouillons = r.liste
+    await writeData(data)
+  }
+  res.json({ brouillons: r.liste, ajoutes: r.ajoutes })
+})
+app.patch('/api/agents/brouillons/:id', routeClient(async (req, res) => {
+  const data = await readData()
+  const b = (data.brouillons || []).find((x) => x.id === req.params.id)
+  if (!b) return res.status(404).json({ error: 'Ce brouillon n’existe plus.' })
+  const { sujet, texte, statut } = req.body || {}
+  for (const v of [sujet, texte]) {
+    if (v !== undefined && (typeof v !== 'string' || v.length > 10000)) throw refus('Texte invalide.')
+  }
+  const nouveau = nettoyer({ sujet: sujet ?? b.sujet, texte: texte ?? b.texte })
+  if (nouveau.sujet !== b.sujet || nouveau.texte !== b.texte) {
+    // Un texte changé après l'approbation doit être approuvé de nouveau.
+    Object.assign(b, nouveau, { modifie: true, statut: 'a_approuver', decideLe: '' })
+  }
+  if (statut !== undefined) {
+    if (!['a_approuver', 'approuve', 'refuse', 'utilise'].includes(statut)) throw refus('Décision inconnue.')
+    if (statut === 'utilise' && b.statut !== 'approuve') throw refus('Approuve ce brouillon d’abord.')
+    if (statut === 'approuve') {
+      const client = data.clients.find((c) => c.id === b.clientId)
+      const constats = verifier(b, { client, clients: data.clients, reglages: lireReglages(data) })
+      if (estBloque(constats)) throw refus(constats.find((x) => x.niveau === 'bloque').texte)
+    }
+    Object.assign(b, { statut, decideLe: statut === 'a_approuver' ? '' : aujourdhui(), refait: false })
+  }
+  await writeData(data)
+  res.json(b)
 }))
 
 /* ---- Relances dans Outlook ----

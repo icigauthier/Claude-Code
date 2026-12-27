@@ -22,6 +22,8 @@ import LostPrompt from './components/LostPrompt.jsx'
 import MessageModal from './components/MessageModal.jsx'
 import CalendarLink from './components/CalendarLink.jsx'
 import Settings from './components/Settings.jsx'
+import Agents from './components/Agents.jsx'
+import TrialMode from './components/TrialMode.jsx'
 
 const pad2 = (x) => String(x).padStart(2, '0')
 const isoLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -48,6 +50,7 @@ const NAV = [
   { key: 'pipeline', label: 'Pipeline', icon: '▦' },
   { key: 'agenda', label: 'Agenda', icon: '🗓' },
   { key: 'todo', label: 'À faire', icon: '✓' },
+  { key: 'agents', label: 'Agents', icon: '✦' },
   { key: 'contacts', label: 'Contacts', icon: '☰' },
   { key: 'partners', label: 'Partenaires', icon: '⤳' },
   { key: 'finance', label: 'Finance', icon: '$' },
@@ -63,6 +66,8 @@ export default function App() {
   const [finances, setFinances] = useState([])
   const [, setSubscribers] = useState([])
   const [reglages, setReglages] = useState(REGLAGES_DEPART)
+  const [brouillons, setBrouillons] = useState([])
+  const [accordFirme, setAccordFirme] = useState(null) // null = pas encore lu
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [view, setView] = useState('overview')
@@ -90,6 +95,8 @@ export default function App() {
       setFinances(data.finances || [])
       setSubscribers(data.subscribers || [])
       setReglages(data.reglages || REGLAGES_DEPART)
+      setBrouillons(data.brouillons || [])
+      setAccordFirme(data.accordFirme || '')
     } catch {
       setError('Impossible de charger les données. Le serveur est-il démarré ?')
     } finally {
@@ -287,6 +294,25 @@ export default function App() {
       setToast(e.message)
     }
   }
+  // ---- Agents ----
+  async function preparerAgents() {
+    const r = await api.preparerAgents()
+    setBrouillons(r.brouillons)
+    return r.ajoutes
+  }
+  async function majBrouillon(b, patch) {
+    const saved = await api.majBrouillon(b.id, patch)
+    setBrouillons((bs) => bs.map((x) => (x.id === saved.id ? saved : x)))
+    return saved
+  }
+  // Message envoyé par la personne : la relance est faite aussi.
+  async function brouillonUtilise(b) {
+    await majBrouillon(b, { statut: 'utilise' })
+    if (b.rappelCle) await rappelFait({ id: `${b.clientId}|${b.rappelCle}`, clientId: b.clientId, cle: b.rappelCle })
+  }
+  async function noterAccord(accorde) {
+    setAccordFirme((await api.accordFirme(accorde)).accordFirme)
+  }
   async function saveReglages(r) {
     const saved = await api.saveReglages(r)
     setReglages(saved)
@@ -479,6 +505,8 @@ export default function App() {
   const jour = todayISO()
   const rappels = useMemo(() => tousLesRappels(clients, jour), [clients, jour])
 
+  const aApprouver = brouillons.filter((b) => b.statut === 'a_approuver').length
+
   const showSearch = view === 'pipeline' || view === 'contacts'
   const title = NAV.find((n) => n.key === view)?.label
   const needMailAuth = outlook.connected && outlook.mailEnabled === false
@@ -502,6 +530,9 @@ export default function App() {
             >
               <span className="navitem__icon">{n.icon}</span>
               {n.label}
+              {n.key === 'agents' && aApprouver > 0 && (
+                <span className="navitem__badge" aria-label={`${aApprouver} à approuver`}>{aApprouver}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -541,6 +572,9 @@ export default function App() {
           </div>
         </header>
 
+        {accordFirme === '' && (
+          <div className="banner banner--essai">🧪 <strong>Mode essai</strong> : clients fictifs seulement, jusqu’à l’accord de ta firme.</div>
+        )}
         {error && <div className="banner banner--error">{error}</div>}
         {needMailAuth && (
           <div className="banner banner--info">
@@ -606,6 +640,16 @@ export default function App() {
               onDone={rappelFait}
               onOutlook={rappelOutlook}
             />
+          ) : view === 'agents' ? (
+            <Agents
+              brouillons={brouillons}
+              clients={clients}
+              reglages={reglages}
+              onPreparer={preparerAgents}
+              onChange={majBrouillon}
+              onUtilise={brouillonUtilise}
+              onOpenClient={setEditingClient}
+            />
           ) : view === 'finance' ? (
             <Finance finances={finances} onAdd={addFinance} onDelete={deleteFinance} />
           ) : view === 'contacts' ? (
@@ -632,6 +676,7 @@ export default function App() {
                   setEventsVersion((v) => v + 1)
                 }}
               />
+              <TrialMode accordFirme={accordFirme} onChange={noterAccord} />
             </Settings>
           ) : (
             <Performance clients={clients} />

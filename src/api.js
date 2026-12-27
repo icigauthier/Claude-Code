@@ -23,6 +23,13 @@ async function req(url, options) {
 export const api = {
   getState: () => req('/api/state'),
 
+  // Agents
+  preparerAgents: () => req('/api/agents/preparer', { method: 'POST' }),
+  majBrouillon: (id, patch) =>
+    req(`/api/agents/brouillons/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(patch) }),
+  accordFirme: (accorde) =>
+    req('/api/accord-firme', { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accorde }) }),
+
   // Clients
   create: (client) =>
     req('/api/clients', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(client) }),

@@ -45,6 +45,20 @@ ordinateur** (privé, conforme à la Loi 25 / PIPEDA).
     calendrier Outlook** et les rencontres que tu crées vont **directement dans
     Outlook**.
 
+## ✦ Les agents
+
+Les agents préparent des brouillons quand tu ouvres la page **Agents**. Tu choisis
+Approuver, Modifier ou Refuser. **Rien ne part tout seul** : approuver ne fait que
+débloquer « Copier » et « Ouvrir le courriel ».
+
+- **Contenu** : deux publications et une infolettre par semaine.
+- **Relances** : un message pour chaque relance due.
+- **Conformité** : bloque un NAS, un permis manquant, une promesse d'approbation ou un
+  taux chiffré. C'est une aide automatique, pas un avis de conformité.
+
+Ce sont des modèles et des règles : aucun frais, aucune clé API. La bannière
+« Mode essai » se retire dans **Réglages**, une fois l'accord écrit de ta firme reçu.
+
 ## 🔗 Voir ton calendrier Outlook (le plus simple)
 
 **Réglages → Calendrier Outlook** : publie ton calendrier dans Outlook, copie le

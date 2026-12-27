@@ -2684,3 +2684,32 @@ a.btn {
 .etapes a { color: var(--gold); }
 .avis--ok { color: var(--ink); border-color: var(--green); background: transparent; }
 button.ol-link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+
+/* ---------- Agents ---------- */
+.banner--essai { background: var(--gold-soft); border: 1px solid var(--gold-line); color: var(--ink); }
+.navitem__badge { margin-left: auto; min-width: 1.5rem; padding: 0.1rem 0.4rem; border-radius: 99px; background: var(--gold); color: #14100b; font-size: 0.75rem; font-weight: 700; text-align: center; }
+.agents { display: grid; gap: 1rem; max-width: 980px; }
+.agents__equipe { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0.7rem; }
+.agent { display: flex; gap: 0.7rem; padding: 0.9rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.agent p { margin: 0.2rem 0 0; color: var(--ink-2); font-size: 0.85rem; }
+.agent__icone { font-size: 1.3rem; line-height: 1.2; }
+.agent--bientot { background: transparent; border-style: dashed; }
+.agent__etat { margin-left: 0.5rem; color: var(--gold); }
+.agents__barre { display: flex; align-items: center; flex-wrap: wrap; gap: 0.7rem; }
+.agents__barre [role='status'] { margin-left: auto; color: var(--ink-2); font-size: 0.85rem; }
+.agents__vide { margin: 0; padding: 2rem 1rem; text-align: center; color: var(--ink-2); }
+.brouillon { display: grid; gap: 0.8rem; min-width: 0; padding: 1.2rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.brouillon__tete { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.3rem 0.8rem; }
+.brouillon__tete small { margin-left: auto; color: var(--ink-2); }
+.brouillon__agent { color: var(--ink-2); font-size: 0.85rem; }
+.brouillon h3 { margin: 0; font-size: 1.05rem; }
+.brouillon pre { margin: 0; font: inherit; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 70ch; }
+.constats { list-style: none; margin: 0; padding: 0.7rem 0 0; border-top: 1px solid var(--line-2); display: grid; gap: 0.3rem; font-size: 0.88rem; color: var(--ink-2); }
+.constat strong { margin-right: 0.3rem; }
+.constat--ok strong { color: var(--pos); }
+.constat--attention strong { color: var(--gold); }
+.constat--bloque strong { color: var(--neg); }
+.brouillon__pied { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
+.brouillon__pied [role='status'] { margin-right: auto; font-size: 0.85rem; color: var(--ink-2); }
+.banner--essai { margin: 1rem clamp(1rem, 2vw, 1.75rem) 0; }
+.brouillon .btn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
