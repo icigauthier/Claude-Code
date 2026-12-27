@@ -161,7 +161,7 @@ export default function Todo({
             <li key={e.id} className="agenda-item">
               <span
                 className="agenda-item__dot"
-                style={{ background: EVENT_TYPE_MAP[e.type] || (e.source === 'outlook' ? '#0f6cbd' : '#6b6156') }}
+                style={{ background: EVENT_TYPE_MAP[e.type] || (e.source ? '#0f6cbd' : '#6b6156') }}
               />
               <div>
                 <div className="agenda-item__title">{e.titre || 'Sans titre'}</div>

@@ -45,7 +45,18 @@ ordinateur** (privé, conforme à la Loi 25 / PIPEDA).
     calendrier Outlook** et les rencontres que tu crées vont **directement dans
     Outlook**.
 
-## 🔗 Relier l'agenda à ton Outlook (une seule fois)
+## 🔗 Voir ton calendrier Outlook (le plus simple)
+
+**Réglages → Calendrier Outlook** : publie ton calendrier dans Outlook, copie le
+lien **ICS** et colle-le. Ça marche avec un compte personnel.
+
+- Lecture seule ; Outlook peut prendre quelques heures à montrer un changement.
+- « Envoyer à Outlook » ouvre Outlook avec la relance remplie : tu cliques sur
+  Enregistrer. « Fait » ne l'efface pas d'Outlook dans ce mode.
+- Le lien donne accès à ton calendrier. Il est gardé dans
+  `data/calendrier-lien.txt`, pas dans la sauvegarde téléchargée.
+
+## 🔗 Connexion complète à Outlook (compte d'entreprise)
 
 Microsoft exige d'inscrire une petite app (gratuite) pour autoriser l'accès à
 ton calendrier. Étapes :

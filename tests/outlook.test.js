@@ -14,6 +14,7 @@ let courriels = []
 let panne = '' // 'tout' | 'reponse' (créé, mais la réponse se perd)
 let pendant = null // appelé pendant une requête Graph
 let n = 0
+let ics = { code: 200, texte: '' } // calendrier publié
 
 const faux = async (req, res) => {
   const u = new URL(req.url, 'http://x')
@@ -21,6 +22,10 @@ const faux = async (req, res) => {
   for await (const x of req) corps += x
   const json = (code, x) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(x && JSON.stringify(x)) }
   if (pendant) { const f = pendant; pendant = null; await f() }
+  if (u.pathname.endsWith('.ics')) {
+    res.writeHead(ics.code, ics.vers ? { Location: ics.vers } : {})
+    return res.end(ics.texte)
+  }
   if (panne === 'tout') return json(503, { error: 'panne' })
   if (u.pathname.includes('/inbox/messages')) return json(200, { value: courriels })
   const id = decodeURIComponent(u.pathname.split('/events/')[1] || '')
@@ -220,4 +225,33 @@ test('enregistrements simultanés : aucun ne se perd', async () => {
   const avant = (await req('GET', '/api/state')).json.clients.length
   await Promise.all([...Array(15)].map((_, i) => client({ nom: 'Fictif ' + i })))
   assert.equal((await req('GET', '/api/state')).json.clients.length, avant + 15)
+})
+
+test('lien privé : relier, lire, panne, jamais dans la sauvegarde', async () => {
+  const lien = 'https://outlook.live.com/owa/calendar/SECRET/calendar.ics'
+  const d = jour(1).replaceAll('-', '')
+  const texte = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:z\r\nSUMMARY:Rendez-vous fictif\r\nDTSTART;VALUE=DATE:${d}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`
+  const lire = (x = '') => req('GET', `/api/calendrier/rencontres?debut=${jour(0)}&fin=${jour(5)}${x}`)
+  const relier = () => req('PUT', '/api/calendrier', { lien })
+
+  ics = { code: 404, texte: '' }
+  assert.equal((await relier()).code, 400)
+  ics = { code: 200, texte: '<html>' }
+  assert.equal((await relier()).code, 400)
+  ics = { code: 302, texte: '', vers: 'http://127.0.0.1/x.ics' }
+  assert.equal((await relier()).code, 400, 'ne suit pas une redirection hors d’Outlook')
+  assert.equal((await req('GET', '/api/calendrier')).json.relie, false)
+
+  ics = { code: 200, texte }
+  assert.deepEqual((await relier()).json, { relie: true, hote: 'outlook.live.com' })
+  assert.deepEqual((await lire()).json.rencontres.map((e) => e.titre), ['Rendez-vous fictif'])
+  ics = { code: 500, texte: '' }
+  const r = (await lire('&forcer=1')).json
+  assert.equal(r.rencontres.length, 1, 'garde la dernière copie lue')
+  assert.match(r.erreur, /ne répond pas/)
+  for (const u of ['/api/state', '/api/sauvegarde', '/api/calendrier']) {
+    assert.doesNotMatch(JSON.stringify((await req('GET', u)).json), /SECRET/, u)
+  }
+  assert.equal((await req('DELETE', '/api/calendrier')).json.relie, false)
+  assert.deepEqual((await lire()).json.rencontres, [])
 })

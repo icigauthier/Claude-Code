@@ -2680,3 +2680,7 @@ a.btn {
 .reglages__bloc pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reglages__pied { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
 .rappel__actions { flex-wrap: wrap; }
+.etapes { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.4rem; }
+.etapes a { color: var(--gold); }
+.avis--ok { color: var(--ink); border-color: var(--green); background: transparent; }
+button.ol-link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }

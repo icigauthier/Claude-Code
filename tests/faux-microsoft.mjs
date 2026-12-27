@@ -15,4 +15,4 @@ registerHooks({
       : suite(nom, ctx),
 })
 const vrai = globalThis.fetch
-globalThis.fetch = (url, opt) => vrai(String(url).replace('https://graph.microsoft.com', process.env.FAUX_GRAPH), opt)
+globalThis.fetch = (url, opt) => vrai(String(url).replace(/^https:\/\/(graph\.microsoft|outlook\.live)\.com/, process.env.FAUX_GRAPH), opt)

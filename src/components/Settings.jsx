@@ -6,7 +6,7 @@ const EXEMPLES = {
   permis: 'Écris-le comme il doit paraître, avec l’organisme',
 }
 
-export default function Settings({ reglages, onSave }) {
+export default function Settings({ reglages, onSave, children }) {
   const [f, setF] = useState(reglages)
   const [info, setInfo] = useState('')
   const [err, setErr] = useState('')
@@ -63,6 +63,7 @@ export default function Settings({ reglages, onSave }) {
         <span className="field__label">Bas de l’infolettre</span>
         <pre>{identiteLigne(f)}</pre>
       </section>
+      {children}
     </div>
   )
 }

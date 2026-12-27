@@ -205,6 +205,21 @@ export function tousLesRappels(clients, today) {
    client.outlookRappels = { [clé de la relance]: { id de l'événement } }.
    L'étiquette, posée aussi sur l'événement, permet de le retrouver même si
    son id est perdu : c'est ce qui empêche les doublons. */
+// Sans connexion complète : ouvre Outlook avec la relance déjà remplie. Le
+// début du titre permet au CRM de ne pas l'afficher une deuxième fois.
+export const TITRE_RELANCE = 'Relance CRM : '
+export function lienOutlook(rappel, today, hote) {
+  const date = rappel.date < today ? today : rappel.date
+  const site = hote === 'outlook.live.com' ? hote : 'outlook.office.com'
+  const q = {
+    path: '/calendar/action/compose', rru: 'addevent',
+    subject: `${TITRE_RELANCE}${rappel.nom} — ${rappel.titre}`,
+    startdt: `${date}T09:00:00`, enddt: `${date}T09:15:00`,
+  }
+  const params = Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+  return `https://${site}/calendar/0/deeplink/compose?${params}`
+}
+
 export const etiquetteRappel = (clientId, cle) => `${clientId}|${cle}`
 
 // Retire du dossier les événements dont la relance n'existe plus (faite,

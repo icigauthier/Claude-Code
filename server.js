@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as outlook from './outlook.js'
+import * as calendrier from './calendrier.js'
 import { getNews } from './news.js'
 import * as netlify from './netlify.js'
 import { readData, writeData, kvGet, fileSet, fileGet } from './storage.js'
@@ -697,6 +698,21 @@ app.delete('/api/outlook/events/:id', async (req, res) => {
     res.status(e.code === 'NOAUTH' ? 401 : 500).json({ error: e.message })
   }
 })
+
+/* ---- Calendrier Outlook par lien privé (lecture seule) ---- */
+app.get('/api/calendrier', async (req, res) => res.json(await calendrier.etat()))
+app.put('/api/calendrier', routeClient(async (req, res) => {
+  res.json(await calendrier.relier(req.body?.lien))
+}))
+app.delete('/api/calendrier', async (req, res) => {
+  await calendrier.delier()
+  res.json(await calendrier.etat())
+})
+app.get('/api/calendrier/rencontres', routeClient(async (req, res) => {
+  const { debut, fin, forcer } = req.query
+  if (!estDate(debut) || !estDate(fin)) throw refus('Dates invalides.')
+  res.json(await calendrier.rencontres(debut, fin, process.env.MS_TIMEZONE || 'America/Toronto', forcer === '1'))
+}))
 
 /* ---- Import automatique des leads (courriels du formulaire → fiches) ---- */
 function leadToClient(L, now, recuLe) {

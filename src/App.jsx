@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from './api.js'
 import { PARTNER_INDUSTRY_MAP } from './constants.js'
-import { tousLesRappels } from './parcours.js'
+import { TITRE_RELANCE, lienOutlook, tousLesRappels } from './parcours.js'
 import { todayISO } from './format.js'
 import { REGLAGES_DEPART } from './reglages.js'
 import BackgroundPaths from './components/BackgroundPaths.jsx'
@@ -20,10 +20,28 @@ import RenewalPrompt from './components/RenewalPrompt.jsx'
 import ContactModal from './components/ContactModal.jsx'
 import LostPrompt from './components/LostPrompt.jsx'
 import MessageModal from './components/MessageModal.jsx'
+import CalendarLink from './components/CalendarLink.jsx'
 import Settings from './components/Settings.jsx'
 
 const pad2 = (x) => String(x).padStart(2, '0')
 const isoLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+
+// Relances déjà ouvertes dans Outlook depuis cet appareil (mode lien privé).
+const OUVERTES = 'crm-relances-outlook'
+const lireOuvertes = () => {
+  try {
+    return JSON.parse(localStorage.getItem(OUVERTES)) || []
+  } catch {
+    return []
+  }
+}
+const ecrireOuvertes = (ids) => {
+  try {
+    localStorage.setItem(OUVERTES, JSON.stringify(ids.slice(-500)))
+  } catch {
+    /* stockage bloqué : simple aide-mémoire */
+  }
+}
 
 const NAV = [
   { key: 'overview', label: "Vue d'ensemble", icon: '◧' },
@@ -53,6 +71,7 @@ export default function App() {
   const [editingPartner, setEditingPartner] = useState(null)
   const [editingEvent, setEditingEvent] = useState(null)
   const [outlook, setOutlook] = useState({ configured: false, connected: false })
+  const [calendrier, setCalendrier] = useState({ relie: false })
   const [eventsVersion, setEventsVersion] = useState(0)
   const [renewalFor, setRenewalFor] = useState(null)
   const [contactFor, setContactFor] = useState(null)
@@ -86,10 +105,36 @@ export default function App() {
     }
   }
 
+  async function refreshCalendrier() {
+    try {
+      setCalendrier(await api.calendrier())
+      setEventsVersion((v) => v + 1)
+    } catch {
+      /* facultatif */
+    }
+  }
+
+  // Bouton ↻ : relit aussi le calendrier Outlook tout de suite.
+  async function rafraichir() {
+    await load()
+    if (!calendrier.relie) return
+    const jour = todayISO()
+    await api.rencontresCalendrier(jour, jour, true).catch(() => {})
+    setEventsVersion((v) => v + 1)
+  }
+
   useEffect(() => {
     load()
     refreshOutlook()
+    refreshCalendrier()
   }, [])
+
+  // L'onglet peut rester ouvert toute la journée.
+  useEffect(() => {
+    if (!calendrier.relie) return
+    const id = setInterval(() => setEventsVersion((v) => v + 1), 10 * 60000)
+    return () => clearInterval(id)
+  }, [calendrier.relie])
 
   // ---- Import automatique des leads du formulaire (via Outlook) ----
   async function scanLeads() {
@@ -214,12 +259,26 @@ export default function App() {
         setEventsVersion((v) => v + 1)
       } else if (retrait === 'en_attente') {
         setToast('Relance faite. Outlook ne répond pas : elle y sera retirée dès la reconnexion.')
+      } else if (lireOuvertes().includes(r.id)) {
+        ecrireOuvertes(lireOuvertes().filter((x) => x !== r.id))
+        setToast('Relance faite. Si tu l’avais enregistrée dans Outlook, efface-la là aussi.')
       }
     } catch (e) {
       setToast(`Non enregistré : ${e.message}`)
     }
   }
   async function rappelOutlook(r) {
+    if (!outlook.connected && calendrier.relie) {
+      if (lireOuvertes().includes(r.id) && !confirm('Tu as déjà ouvert cette relance dans Outlook. L’ouvrir encore ? Tu pourrais l’avoir en double.')) return
+      window.open(lienOutlook(r, todayISO(), calendrier.hote), '_blank', 'noopener')
+      ecrireOuvertes([...new Set([...lireOuvertes(), r.id])])
+      setToast('Outlook s’ouvre : clique sur « Enregistrer » là-bas.')
+      return
+    }
+    if (!outlook.connected) {
+      setToast('Relie d’abord ton calendrier Outlook dans Réglages.')
+      return
+    }
     try {
       const { client: saved, deja } = await api.rappelOutlook(r.clientId, r.cle)
       setClients((cs) => cs.map((c) => (c.id === saved.id ? saved : c)))
@@ -317,7 +376,23 @@ export default function App() {
     }
     const s = startISO.slice(0, 10)
     const e = endISO.slice(0, 10)
-    return events.filter((ev) => ev.date && ev.date >= s && ev.date < e)
+    const locales = events.filter((ev) => ev.date && ev.date >= s && ev.date < e)
+    if (!calendrier.relie) return locales
+    // Une panne d'Outlook ne doit jamais cacher les rencontres du CRM.
+    let r
+    try {
+      r = await api.rencontresCalendrier(s, e)
+    } catch (err) {
+      r = { rencontres: [], erreur: err.message }
+    }
+    if ((calendrier.erreur || '') !== r.erreur) setCalendrier((c) => ({ ...c, erreur: r.erreur }))
+    return [...locales, ...r.rencontres.filter((ev) => !ev.titre.startsWith(TITRE_RELANCE))]
+  }
+
+  // Les rencontres lues par lien privé se modifient seulement dans Outlook.
+  function ouvrirEvent(ev) {
+    if (ev.source !== 'lien') return setEditingEvent(ev)
+    setToast([ev.titre, ev.heureDebut || 'toute la journée', ev.lieu, 'à modifier dans Outlook'].filter(Boolean).join(' · '))
   }
 
   async function saveEvent(patch) {
@@ -445,7 +520,7 @@ export default function App() {
             />
           )}
           <div className="topbar__actions">
-            <button className="btn btn--ghost" onClick={load} title="Rafraîchir">↻</button>
+            <button className="btn btn--ghost" onClick={rafraichir} title="Rafraîchir">↻</button>
             {outlook.connected && outlook.mailEnabled && (
               <button
                 className="btn btn--ghost"
@@ -505,7 +580,9 @@ export default function App() {
               version={eventsVersion}
               outlook={outlook}
               onRefreshOutlook={refreshOutlook}
-              onOpenEvent={setEditingEvent}
+              onOpenEvent={ouvrirEvent}
+              calendrier={calendrier}
+              onReglages={() => setView('reglages')}
               onNewEvent={(date) => setEditingEvent({ date })}
               partners={partners}
               onContact={setContactFor}
@@ -543,7 +620,19 @@ export default function App() {
               onMove={movePartner}
             />
           ) : view === 'reglages' ? (
-            <Settings reglages={reglages} onSave={saveReglages} />
+            <Settings reglages={reglages} onSave={saveReglages}>
+              <CalendarLink
+                calendrier={calendrier}
+                onConnect={async (lien) => {
+                  setCalendrier(await api.relierCalendrier(lien))
+                  setEventsVersion((v) => v + 1)
+                }}
+                onDisconnect={async () => {
+                  setCalendrier(await api.delierCalendrier())
+                  setEventsVersion((v) => v + 1)
+                }}
+              />
+            </Settings>
           ) : (
             <Performance clients={clients} />
           )}

@@ -84,6 +84,14 @@ export const api = {
     req(`/api/outlook/events/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(patch) }),
   removeOutlookEvent: (id) => req(`/api/outlook/events/${id}`, { method: 'DELETE' }),
 
+  // Calendrier Outlook par lien privé (lecture seule)
+  calendrier: () => req('/api/calendrier'),
+  relierCalendrier: (lien) =>
+    req('/api/calendrier', { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ lien }) }),
+  delierCalendrier: () => req('/api/calendrier', { method: 'DELETE' }),
+  rencontresCalendrier: (debut, fin, forcer) =>
+    req(`/api/calendrier/rencontres?debut=${debut}&fin=${fin}${forcer ? '&forcer=1' : ''}`),
+
   // Import automatique des leads (courriels du formulaire)
   scanLeads: () => req('/api/leads/scan', { method: 'POST' }),
 

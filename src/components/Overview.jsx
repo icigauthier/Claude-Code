@@ -232,7 +232,7 @@ export default function Overview({
                   style={{
                     background:
                       EVENT_TYPE_MAP[e.type] ||
-                      (e.source === 'outlook' ? '#0f6cbd' : '#6b6156'),
+                      (e.source ? '#0f6cbd' : '#6b6156'),
                   }}
                 />
                 <div className="ov-item__main">

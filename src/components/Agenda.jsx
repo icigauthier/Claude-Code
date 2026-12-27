@@ -14,6 +14,8 @@ export default function Agenda({
   loadMonth,
   version,
   outlook,
+  calendrier,
+  onReglages,
   onOpenEvent,
   onNewEvent,
   partners,
@@ -87,7 +89,7 @@ export default function Agenda({
 
   return (
     <div className="agenda">
-      <OutlookBar outlook={outlook} />
+      <OutlookBar outlook={outlook} calendrier={calendrier} onReglages={onReglages} />
 
       <div className="agenda__bar">
         <div className="agenda__nav">
@@ -137,7 +139,7 @@ export default function Agenda({
                       style={{
                         background:
                           EVENT_TYPE_MAP[e.type] ||
-                          (e.source === 'outlook' ? '#0f6cbd' : '#6b6156'),
+                          (e.source ? '#0f6cbd' : '#6b6156'),
                       }}
                       onClick={(ev) => {
                         ev.stopPropagation()
@@ -188,12 +190,24 @@ export default function Agenda({
   )
 }
 
-function OutlookBar({ outlook }) {
+function OutlookBar({ outlook, calendrier, onReglages }) {
   if (outlook.connected) {
     return (
       <div className="ol-bar ol-bar--on">
         <span>🟢 Connecté à Outlook{outlook.email ? ` : ${outlook.email}` : ''}</span>
         <a className="ol-link" href="/auth/logout">Déconnecter</a>
+      </div>
+    )
+  }
+  if (calendrier.relie) {
+    return (
+      <div className="ol-bar ol-bar--on">
+        <span>
+          {calendrier.erreur
+            ? `🟠 ${calendrier.erreur}`
+            : '🟢 Tes rendez-vous Outlook sont affichés (lecture seule).'}
+        </span>
+        <button type="button" className="ol-link" onClick={onReglages}>Réglages</button>
       </div>
     )
   }
@@ -207,10 +221,8 @@ function OutlookBar({ outlook }) {
   }
   return (
     <div className="ol-bar ol-bar--muted">
-      <span>
-        Mode hors ligne. Pour relier ton agenda à Outlook, ajoute ton Client ID
-        Microsoft dans <code>crm/data/config.json</code> (voir le README).
-      </span>
+      <span>Tes rendez-vous Outlook ne sont pas affichés.</span>
+      <button type="button" className="btn btn--outlook" onClick={onReglages}>Relier mon calendrier</button>
     </div>
   )
 }
