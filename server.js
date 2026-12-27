@@ -12,9 +12,10 @@ import { assurerMigration } from './migration.js'
 import {
   STAGE_MAP, ANCIENS_STATUTS, appliquerNote, detacherOutlook, estDate, etiquetteRappel, masquerNumeros, rappelsClient,
 } from './src/parcours.js'
-import { lireReglages, validerReglages } from './src/reglages.js'
+import { lireReglages, signature, validerReglages } from './src/reglages.js'
 import { postToHtml } from './infolettre.js'
 import { champsDuLead } from './leads.js'
+import { MAX_PAR_JOUR, MAX_TEXTE, iaPrete, lireAppel } from './appels.js'
 import { estBloque, passerAgents, verifier } from './src/agents.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -100,6 +101,7 @@ app.get('/api/state', async (req, res) => {
   const data = await readData()
   data.posts = await readPosts()
   data.reglages = lireReglages(data)
+  data.iaPrete = iaPrete()
   res.json(data)
 })
 
@@ -296,6 +298,72 @@ app.patch('/api/agents/brouillons/:id', routeClient(async (req, res) => {
   }
   await writeData(data)
   res.json(b)
+}))
+
+/* ---- Agent Appels ----
+   « lire » appelle Claude et n'enregistre rien (hors du verrou : c'est lent).
+   Limite par jour, pour qu'une erreur ne coûte jamais cher. */
+app.post('/api/appels/lire', routeClient(async (req, res) => {
+  const texte = typeof req.body?.texte === 'string' ? req.body.texte.trim() : ''
+  if (!iaPrete()) throw refus('La clé API Claude n’est pas encore ajoutée.')
+  if (req.body?.confirme !== true) throw refus('Coche la case de confirmation d’abord.')
+  if (texte.length < 40) throw refus('Colle un peu plus de notes.')
+  if (texte.length > MAX_TEXTE) throw refus('Ces notes sont trop longues.')
+  const today = aujourdhui()
+  const { aPermis } = await modifier((data) => {
+    const n = data.lecturesIA?.jour === today ? data.lecturesIA.n : 0
+    if (n >= MAX_PAR_JOUR) throw refus(`Limite de ${MAX_PAR_JOUR} lectures par jour atteinte.`)
+    data.lecturesIA = { jour: today, n: n + 1 }
+    return lireReglages(data)
+  })
+  res.json(await lireAppel(texte, { today, aPermis }))
+}))
+
+// Fiche vérifiée par la personne : client + note + courriel de suivi, en une seule écriture.
+app.post('/api/agents/appels', routeClient(async (req, res) => {
+  const { clientId, fiche, note, suivi } = req.body || {}
+  const n = nettoyer(note || {})
+  if (!estDate(n.date)) throw refus('Date de l’appel manquante ou invalide.')
+  if (n.relance && !estDate(n.relance)) throw refus('Date de relance invalide.')
+  if (!STAGE_MAP[n.statut] || n.statut === 'perdu') throw refus('Choisis l’étape.')
+  if (!String(n.resume || '').trim()) throw refus('La note est vide.')
+
+  const data = await readData()
+  const i = clientId ? data.clients.findIndex((c) => c.id === clientId) : -1
+  if (clientId && i === -1) throw refus('Ce client n’existe plus.')
+  const avant = i === -1 ? { id: newId('cl_'), ...CLIENT_VIDE, cree: new Date().toISOString() } : data.clients[i]
+
+  // Un champ vide ne remplace jamais ce qui est déjà dans la fiche.
+  const patch = Object.fromEntries(Object.entries(lirePatch(fiche)).filter(([, v]) => v !== '' && v !== null))
+  if (patch.emprunteurs) {
+    const anciens = avant.emprunteurs || []
+    patch.emprunteurs = Array.from({ length: Math.max(anciens.length, patch.emprunteurs.length) }, (_, k) =>
+      Object.fromEntries(EMPRUNTEUR.map((x) => [x, patch.emprunteurs[k]?.[x] || anciens[k]?.[x] || ''])))
+  }
+  if (!String(patch.nom || avant.nom || '').trim()) throw refus('Le nom est vide.')
+  const noteId = newId('no_')
+  const client = finaliserClient(avant, appliquerNote({ ...avant, ...patch }, {
+    id: noteId, date: n.date, statut: n.statut, resume: String(n.resume).trim(),
+    prochaineAction: String(n.prochaineAction || ''), relance: n.relance || '',
+  }))
+  if (i === -1) data.clients.unshift(client)
+  else {
+    data.clients[i] = client
+    retirerPerimes(data, i)
+  }
+
+  const s = nettoyer({ sujet: String(suivi?.sujet || ''), texte: String(suivi?.texte || '').trim() })
+  if (s.texte) {
+    const cle = `appels|${noteId}`
+    data.brouillons = [{
+      id: newId('br_'), agent: 'appels', cle, origine: cle, type: 'courriel', clientId: client.id,
+      sujet: s.sujet.slice(0, 300), texte: `${s.texte.slice(0, 9000)}\n${signature(lireReglages(data), client.langue === 'anglais' ? 'en' : 'fr')}`,
+      modifie: false, statut: 'a_approuver', cree: aujourdhui(), decideLe: '',
+    }, ...(data.brouillons || [])]
+  }
+  await writeData(data)
+  res.status(201).json({ client: data.clients.find((c) => c.id === client.id), brouillons: data.brouillons || [] })
+  viderRetraits()
 }))
 
 /* ---- Relances dans Outlook ----

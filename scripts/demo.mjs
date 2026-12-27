@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fauxClaude } from '../tests/faux-claude.mjs'
 import { plusAns, plusJours } from '../src/parcours.js'
 
 for (const k of ['MONGODB_URI', 'MS_CLIENT_ID', 'CRM_PASSWORD']) delete process.env[k]
@@ -81,4 +82,7 @@ await fs.rm(dossier, { recursive: true, force: true })
 await fs.mkdir(dossier, { recursive: true })
 await fs.writeFile(path.join(dossier, 'crm.json'), JSON.stringify({ version: 2, clients, partners }, null, 2))
 console.log('\n  DÉMO — clients fictifs seulement')
+// Fausse AI : la même réponse d'exemple chaque fois, sans réseau ni frais.
+process.env.ANTHROPIC_API_KEY = 'demo'
+process.env.ANTHROPIC_BASE_URL = (await fauxClaude()).url
 await import('../server.js')

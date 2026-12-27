@@ -2713,3 +2713,6 @@ button.ol-link { background: none; border: 0; padding: 0; font: inherit; cursor:
 .brouillon__pied [role='status'] { margin-right: auto; font-size: 0.85rem; color: var(--ink-2); }
 .banner--essai { margin: 1rem clamp(1rem, 2vw, 1.75rem) 0; }
 .brouillon .btn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+.agent__action { margin-top: 0.6rem; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
+.appels .brouillon__tete { justify-content: space-between; }
+.appels .avis ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }

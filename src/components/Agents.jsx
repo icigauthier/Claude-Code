@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AGENTS, TYPES, estBloque, lienEnvoi, peutEnvoyer, verifier } from '../agents.js'
 import { PARTNER_INDUSTRY_MAP } from '../constants.js'
 import { fmtDate } from '../format.js'
+import Appels from './Appels.jsx'
 
 const ONGLETS = [
   ['a_approuver', 'À approuver', 'Rien à approuver. Tes agents sont à jour.'],
@@ -11,7 +12,8 @@ const ONGLETS = [
 const dansOnglet = (b, o) => (o === 'historique' ? b.statut === 'refuse' || b.statut === 'utilise' : b.statut === o)
 
 // Les agents préparent, tu décides. Rien n'est envoyé par le CRM.
-export default function Agents({ brouillons, clients, partners, reglages, onPreparer, onChange, onUtilise, onOpenClient, onOpenPartner }) {
+export default function Agents({ brouillons, clients, partners, reglages, onPreparer, onChange, onUtilise, onOpenClient, onOpenPartner, iaPrete, essai, onLireAppel, onEnregistrerAppel }) {
+  const [appel, setAppel] = useState(false)
   const [onglet, setOnglet] = useState('a_approuver')
   const [enCours, setEnCours] = useState(true)
   const [info, setInfo] = useState('')
@@ -43,10 +45,25 @@ export default function Agents({ brouillons, clients, partners, reglages, onPrep
             <div>
               <strong>{a.nom}</strong>{a.bientot && <small className="agent__etat">Bientôt</small>}
               <p>{a.role}</p>
+              {a.key === 'appels' && !appel && (
+                <button type="button" className="btn btn--ghost agent__action" onClick={() => setAppel(true)}>Lire un appel</button>
+              )}
             </div>
           </div>
         ))}
       </div>
+
+      {appel && (
+        <Appels
+          iaPrete={iaPrete} essai={essai} clients={clients}
+          onLire={onLireAppel}
+          onEnregistrer={async (x) => {
+            await onEnregistrerAppel(x)
+            setOnglet('a_approuver')
+          }}
+          onClose={() => setAppel(false)}
+        />
+      )}
 
       <div className="agents__barre">
         <div className="onglets">

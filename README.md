@@ -60,7 +60,11 @@ débloquer « Copier » et « Ouvrir le courriel ».
 - **Conformité** : bloque un NAS, un permis manquant, une promesse d'approbation ou un
   taux chiffré. C'est une aide automatique, pas un avis de conformité.
 
-Ce sont des modèles et des règles : aucun frais, aucune clé API. La bannière
+- **Appels** : colle tes notes, Claude propose la fiche, tu corriges puis tu enregistres. Le
+  courriel de suivi va dans « À approuver ». Il faut une clé API Claude (`ANTHROPIC_API_KEY`,
+  payante à l'utilisation, 25 lectures par jour au maximum). Les notes brutes ne sont pas gardées.
+
+Les autres agents sont des modèles et des règles : aucun frais. La bannière
 « Mode essai » se retire dans **Réglages**, une fois l'accord écrit de ta firme reçu.
 
 ## 🔗 Voir ton calendrier Outlook (le plus simple)

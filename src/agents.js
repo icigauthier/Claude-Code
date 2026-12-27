@@ -8,7 +8,7 @@ export const AGENTS = [
   { key: 'relances', icon: '⏰', nom: 'Relances', role: 'Un message pour chaque relance due' },
   { key: 'referents', icon: '🤝', nom: 'Référents', role: 'Un message pour chaque partenaire à contacter' },
   { key: 'conformite', icon: '🛡️', nom: 'Conformité', role: 'Vérifie chaque brouillon avant toi' },
-  { key: 'appels', icon: '📞', nom: 'Appels', bientot: true, role: 'Transformera un appel en fiche' },
+  { key: 'appels', icon: '📞', nom: 'Appels', role: 'Transforme tes notes d’appel en fiche' },
   { key: 'documents', icon: '📂', nom: 'Documents', bientot: true, role: 'Suivra ce qui manque au dossier' },
 ]
 export const TYPES = { courriel: 'Courriel', texto: 'Texto' }
@@ -81,7 +81,8 @@ export function passerAgents({ clients = [], partners = [], brouillons = [], reg
     const perime =
       (b.clientId && !idsClients.has(b.clientId)) ||
       (b.partnerId && !idsPartners.has(b.partnerId)) ||
-      (ouvert && !neuf) || // relance déjà faite ailleurs
+      // Relance déjà faite ailleurs. Le suivi d'un appel, lui, attend ta décision.
+      (ouvert && !neuf && b.agent !== 'appels') ||
       (!ouvert && !neuf && b.decideLe < limite)
     if (perime) {
       changes++

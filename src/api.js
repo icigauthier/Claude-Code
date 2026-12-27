@@ -27,6 +27,8 @@ export const api = {
   preparerAgents: () => req('/api/agents/preparer', { method: 'POST' }),
   majBrouillon: (id, patch) =>
     req(`/api/agents/brouillons/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(patch) }),
+  lireAppel: (x) => req('/api/appels/lire', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(x) }),
+  enregistrerAppel: (x) => req('/api/agents/appels', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(x) }),
   accordFirme: (accorde) =>
     req('/api/accord-firme', { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accorde }) }),
 

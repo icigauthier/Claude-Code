@@ -68,6 +68,7 @@ export default function App() {
   const [reglages, setReglages] = useState(REGLAGES_DEPART)
   const [brouillons, setBrouillons] = useState([])
   const [accordFirme, setAccordFirme] = useState(null) // null = pas encore lu
+  const [iaPrete, setIaPrete] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [view, setView] = useState('overview')
@@ -97,6 +98,7 @@ export default function App() {
       setReglages(data.reglages || REGLAGES_DEPART)
       setBrouillons(data.brouillons || [])
       setAccordFirme(data.accordFirme || '')
+      setIaPrete(!!data.iaPrete)
     } catch {
       setError('Impossible de charger les données. Le serveur est-il démarré ?')
     } finally {
@@ -312,6 +314,13 @@ export default function App() {
     const partenaire = partners.find((p) => p.id === b.partnerId)
     if (partenaire) await logContact(partenaire, { note: 'Message envoyé (agent Référents)', delayDays: partenaire.statut === 'gagne' ? 90 : 30 })
     if (b.rappelCle) await rappelFait({ id: `${b.clientId}|${b.rappelCle}`, clientId: b.clientId, cle: b.rappelCle })
+  }
+  async function enregistrerAppel(x) {
+    const avant = clients.find((c) => c.id === x.clientId)
+    const r = await api.enregistrerAppel(x)
+    setBrouillons(r.brouillons)
+    clientEnregistre(r.client, avant)
+    setToast(`Fiche de ${r.client.nom} enregistrée`)
   }
   async function noterAccord(accorde) {
     setAccordFirme((await api.accordFirme(accorde)).accordFirme)
@@ -651,6 +660,10 @@ export default function App() {
               onOpenPartner={setEditingPartner}
               reglages={reglages}
               onPreparer={preparerAgents}
+              iaPrete={iaPrete}
+              essai={!accordFirme || !reglages.aPermis}
+              onLireAppel={api.lireAppel}
+              onEnregistrerAppel={enregistrerAppel}
               onChange={majBrouillon}
               onUtilise={brouillonUtilise}
               onOpenClient={setEditingClient}
