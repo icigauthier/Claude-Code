@@ -37,12 +37,11 @@ export default function Agents({ brouillons, clients, reglages, onPreparer, onCh
     <div className="agents">
       <div className="agents__equipe">
         {AGENTS.map((a) => (
-          <div key={a.key} className={`agent ${a.bientot || (a.permis && !reglages.aPermis) ? 'agent--bientot' : ''}`}>
+          <div key={a.key} className={`agent ${a.bientot ? 'agent--bientot' : ''}`}>
             <span className="agent__icone" aria-hidden="true">{a.icon}</span>
             <div>
               <strong>{a.nom}</strong>{a.bientot && <small className="agent__etat">Bientôt</small>}
-              {a.permis && !reglages.aPermis && <small className="agent__etat">En pause</small>}
-              <p>{a.permis && !reglages.aPermis ? 'Repart quand tu auras ton permis' : a.role}</p>
+              <p>{a.role}</p>
             </div>
           </div>
         ))}
@@ -68,7 +67,6 @@ export default function Agents({ brouillons, clients, reglages, onPreparer, onCh
           key={b.id + b.origine}
           b={b}
           client={clients.find((c) => c.id === b.clientId)}
-          clients={clients}
           reglages={reglages}
           onChange={onChange}
           onUtilise={onUtilise}
@@ -79,17 +77,17 @@ export default function Agents({ brouillons, clients, reglages, onPreparer, onCh
   )
 }
 
-function Brouillon({ b, client, clients, reglages, onChange, onUtilise, onOpenClient }) {
+function Brouillon({ b, client, reglages, onChange, onUtilise, onOpenClient }) {
   const [edition, setEdition] = useState(null) // { sujet, texte } pendant la modification
   const [occupe, setOccupe] = useState(false)
   const [info, setInfo] = useState('')
   const vu = edition || b
   const agent = AGENTS.find((a) => a.key === b.agent)
-  const constats = verifier({ ...b, ...edition }, { client, clients, reglages })
+  const constats = verifier({ ...b, ...edition }, { client, reglages })
   const bloque = estBloque(constats)
   const fini = b.statut === 'refuse' || b.statut === 'utilise'
-  const lien = b.statut === 'approuve' ? lienEnvoi(client, b.type, b.sujet, b.texte) : ''
-  const texteCopie = b.type === 'courriel' || b.type === 'infolettre' ? `${b.sujet}\n\n${b.texte}` : b.texte
+  const lien = b.statut === 'approuve' && reglages.aPermis ? lienEnvoi(client, b.type, b.sujet, b.texte) : ''
+  const texteCopie = b.type === 'courriel' ? `${b.sujet}\n\n${b.texte}` : b.texte
 
   async function faire(fn) {
     setOccupe(true)
@@ -135,7 +133,7 @@ function Brouillon({ b, client, clients, reglages, onChange, onUtilise, onOpenCl
         <>
           {b.type !== 'texto' && (
             <label className="field">
-              <span className="field__label">{b.type === 'publication' ? 'Titre (non publié)' : 'Objet'}</span>
+              <span className="field__label">Objet</span>
               <input value={edition.sujet} maxLength={300} onChange={(e) => setEdition({ ...edition, sujet: e.target.value })} />
             </label>
           )}
@@ -179,9 +177,9 @@ function Brouillon({ b, client, clients, reglages, onChange, onUtilise, onOpenCl
         )}
         {b.statut === 'approuve' && !edition && (
           <>
-            <button type="button" className="btn btn--ghost" disabled={bloque} onClick={copier}>Copier</button>
+            <button type="button" className="btn btn--ghost" disabled={bloque || !reglages.aPermis} onClick={copier}>Copier</button>
             <button type="button" className="btn btn--ghost" disabled={occupe || bloque} onClick={() => faire(() => onUtilise(b))}>
-              {b.clientId || b.type === 'infolettre' ? 'C’est envoyé' : 'C’est publié'}
+              {reglages.aPermis ? 'C’est envoyé' : 'Marquer fait (essai)'}
             </button>
             {lien && !bloque && <a className="btn btn--primary" href={lien}>{b.type === 'texto' ? 'Ouvrir le texto' : 'Ouvrir le courriel'}</a>}
           </>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { REGLAGES_LIBELLES, champObligatoire, identiteLigne, signature } from '../reglages.js'
+import { REGLAGES_LIBELLES, champObligatoire, signature } from '../reglages.js'
 
 const EXEMPLES = {
   titreAnglais: 'Pour les clients anglophones',
@@ -32,7 +32,7 @@ export default function Settings({ reglages, onSave, children }) {
     <div className="reglages">
       <form className="reglages__bloc" onSubmit={submit}>
         <h3>Ton identité</h3>
-        <p className="aide">Utilisée dans la signature des messages préparés et au bas de l’infolettre.</p>
+        <p className="aide">Utilisée dans la signature des messages préparés.</p>
         <label className="case">
           <input
             type="checkbox"
@@ -45,7 +45,7 @@ export default function Settings({ reglages, onSave, children }) {
           J’ai mon permis et je suis rattaché à ma firme
         </label>
         {!f.aPermis && (
-          <p className="avis">Sans permis, seul ton nom paraît. Le contenu dit que tu n’offres pas de services, et l’agent Relances est en pause.</p>
+          <p className="avis">Sans permis, seul ton nom paraît. Les messages se préparent pour l’essai, mais l’envoi reste fermé.</p>
         )}
         {Object.entries(REGLAGES_LIBELLES).filter(([k]) => k === 'nom' || f.aPermis).map(([k, libelle]) => (
           <label className="field" key={k}>
@@ -74,8 +74,6 @@ export default function Settings({ reglages, onSave, children }) {
         <pre>{signature(f, 'fr')}</pre>
         <span className="field__label">Courriel en anglais</span>
         <pre>{signature(f, 'en')}</pre>
-        <span className="field__label">Bas de l’infolettre</span>
-        <pre>{identiteLigne(f)}</pre>
       </section>
       {children}
     </div>

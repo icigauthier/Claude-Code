@@ -5,14 +5,12 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { estBloque, lienEnvoi, lundi, passerAgents, verifier } from '../src/agents.js'
-import { INFOLETTRES, PUBLICATIONS } from '../src/contenu.js'
-import { plusJours } from '../src/parcours.js'
-import { REGLAGES_DEPART, identiteLigne } from '../src/reglages.js'
+import { estBloque, lienEnvoi, passerAgents, verifier } from '../src/agents.js'
+import { REGLAGES_DEPART, signature } from '../src/reglages.js'
 
 const T = '2026-03-10'
 const AVEC = { ...REGLAGES_DEPART, aPermis: true }
-const pied = `\n\n${identiteLigne(AVEC)}`
+const pied = `\n\n${signature(AVEC)}`
 const doc = (nom, recu = false) => ({ nom, demande: true, demandeLe: '2026-03-07', recu })
 const bruno = (x) => ({
   id: 'c1', nom: 'Bruno Fictif', courriel: 'b@example.com', telephone: '613-555-0102', province: 'Ontario',
@@ -22,13 +20,12 @@ let n = 0
 const passer = (clients, brouillons = [], today = T, reglages = AVEC) =>
   passerAgents({ clients, brouillons, reglages }, today, () => 'b' + ++n)
 const relances = (r) => r.liste.filter((b) => b.agent === 'relances')
-const bloque = (texte, ctx, b) => estBloque(verifier({ type: 'publication', sujet: '', texte: texte + pied, ...b }, { reglages: AVEC, ...ctx }))
+const bloque = (texte, ctx, b) => estBloque(verifier({ type: 'courriel', sujet: '', texte: texte + pied, ...b }, { client: bruno(), reglages: AVEC, ...ctx }))
 
-test('agents : relances dues et contenu, sans doublon', () => {
+test('agents : relances dues, sans doublon', () => {
   const r1 = passer([bruno()])
   assert.equal(relances(r1).length, 1)
   assert.match(relances(r1)[0].texte, /- T4\n- Avis de cotisation/)
-  assert.deepEqual(r1.liste.filter((b) => b.agent === 'contenu').map((b) => b.type), ['publication', 'publication', 'infolettre'])
   const r2 = passer([bruno()], r1.liste)
   assert.equal(r2.ajoutes, 0)
   assert.equal(r2.change, false)
@@ -50,16 +47,6 @@ test('agents : le dossier change, le message approuvé est refait ou retiré', (
   assert.equal(relances(passer([], r1.liste.map((x) => ({ ...x, statut: 'refuse', decideLe: T })))).length, 0)
 })
 
-test('agents : le contenu change chaque semaine et garde ce qui est touché', () => {
-  assert.equal(lundi('2026-03-15'), '2026-03-09')
-  assert.equal(lundi('2026-03-09'), '2026-03-09')
-  const r1 = passer([])
-  const garde = r1.liste.map((b, i) => (i === 0 ? { ...b, modifie: true } : b))
-  const r2 = passer([], garde, plusJours(T, 7))
-  assert.equal(r2.liste.length, 4)
-  assert.equal(new Set(r2.liste.map((b) => b.sujet)).size, 4)
-})
-
 test('conformité : tout ce que les agents préparent passe', () => {
   const c = [
     bruno(), bruno({ id: 'c2', langue: 'anglais', courriel: '', documents: [], prochainSuivi: T }),
@@ -70,9 +57,8 @@ test('conformité : tout ce que les agents préparent passe', () => {
   const { liste } = passer(c)
   assert.equal(relances({ liste }).length, 6)
   for (const b of liste) {
-    assert.deepEqual(verifier(b, { client: c.find((x) => x.id === b.clientId), clients: c, reglages: AVEC }), [], b.sujet || b.texte)
+    assert.deepEqual(verifier(b, { client: c.find((x) => x.id === b.clientId), reglages: AVEC }), [], b.sujet || b.texte)
   }
-  for (const [, titre, texte] of [...PUBLICATIONS, ...INFOLETTRES]) assert.equal(bloque(`${titre}\n${texte}`), false, titre)
 })
 
 test('conformité : bloque les textes à risque', () => {
@@ -84,34 +70,27 @@ test('conformité : bloque les textes à risque', () => {
   for (const x of ['Aucune approbation n’est garantie.', 'Quel est le meilleur moment ?', 'Mise de fonds de 20 %', 'Appelle au 613-555-0102']) {
     assert.equal(bloque(x), false, x)
   }
-  assert.equal(bloque('Merci à Bruno  Fictif !', { clients: [bruno()] }), true, 'nom de client en public')
-  assert.equal(estBloque(verifier({ type: 'publication', texte: 'Sans signature' }, { reglages: AVEC })), true)
-  assert.equal(estBloque(verifier({ type: 'publication', texte: '' })), true)
+  assert.equal(estBloque(verifier({ type: 'courriel', texte: 'Sans signature' }, { client: bruno(), reglages: AVEC })), true)
+  assert.equal(estBloque(verifier({ type: 'courriel', texte: '' }, { client: bruno() })), true)
   const perso = (client) => verifier({ type: 'courriel', clientId: 'c1', texte: 'Allo' + pied }, { client, reglages: AVEC })
   assert.equal(estBloque(perso(bruno({ consentementContact: 'non' }))), true)
   assert.equal(estBloque(perso(undefined)), true)
   assert.deepEqual(perso(bruno({ consentementContact: '', province: 'Québec', courriel: '' })).map((x) => x.niveau), ['attention', 'attention', 'attention'])
 })
 
-test('sans permis : contenu informatif, relances en pause', () => {
+test('sans permis : relances préparées pour l’essai, sans titre', () => {
   const SANS = REGLAGES_DEPART
   const avant = passer([bruno()]).liste.map((b) => ({ ...b, statut: 'approuve', decideLe: T }))
-  const { liste } = passer([bruno()], avant, T, SANS)
-  assert.equal(liste.length, 3)
-  assert.ok(liste.every((b) => b.agent === 'contenu' && b.statut === 'a_approuver'), 'l’ancienne signature n’est plus approuvée')
-  // Tous les sujets, sur 12 semaines.
-  for (let i = 0; i < 12; i++) {
-    for (const b of passer([], [], plusJours(T, i * 7), SANS).liste) assert.deepEqual(verifier(b, { reglages: SANS }), [], b.sujet)
+  const [b] = passer([bruno()], avant, T, SANS).liste
+  assert.equal(b.statut, 'a_approuver', 'l’ancienne signature n’est plus approuvée')
+  const texto = passer([bruno({ courriel: '' })], [], T, SANS).liste[0]
+  for (const x of [b, texto]) {
+    assert.deepEqual(verifier(x, { client: bruno(), reglages: SANS }).map((c) => c.niveau), ['attention'])
+    for (const k of ['titre', 'firme', 'permis']) assert.ok(!x.texte.includes(SANS[k]), k)
   }
-  const mention = `\n\n${identiteLigne(SANS)}`
-  const non = (x, b) => estBloque(verifier({ type: 'publication', texte: x, ...b }, { reglages: SANS }))
-  for (const x of [
-    'Écris-moi', 'Réponds à ce courriel', 'On peut regarder ça ensemble', 'Je peux t’aider à acheter', 'Call me today', 'Contactez-moi',
-    'Je suis agent hypothécaire', 'Ton courtier hypothécaire à Ottawa', 'Your mortgage agent', SANS.permis, SANS.firme,
-  ]) assert.equal(non(x + mention), true, x)
-  for (const x of ['Parle à un courtier hypothécaire.', 'Parle à ton courtier immobilier.', 'Abonne-toi pour la suite']) assert.equal(non(x + mention), false, x)
-  assert.equal(non('Bonjour ' + SANS.nom), true, 'mention absente')
-  assert.equal(non('Allo' + mention, { type: 'courriel', clientId: 'c1' }), true)
+  const non = (x) => estBloque(verifier({ type: 'courriel', texte: `${x}\n${SANS.nom}` }, { client: bruno(), reglages: SANS }))
+  for (const x of ['Je suis agent hypothécaire', 'Votre courtier hypothécaire', 'Your mortgage agent', SANS.titreAnglais, SANS.permis, SANS.firme]) assert.equal(non(x), true, x)
+  for (const x of ['Je suis là pour vous aider.', 'Parlez à votre courtier immobilier.']) assert.equal(non(x), false, x)
 })
 
 test('liens : courriel et texto encodés', () => {
@@ -152,7 +131,7 @@ after(async () => {
 test('serveur : préparer, modifier, approuver, terminer', async () => {
   // Deux onglets en même temps : pas de doublon.
   const [a, z] = await Promise.all([req('POST', '/api/agents/preparer'), req('POST', '/api/agents/preparer')])
-  assert.equal(a.json.ajoutes + z.json.ajoutes, 4)
+  assert.equal(a.json.ajoutes + z.json.ajoutes, 1)
   const b = a.json.brouillons.find((x) => x.agent === 'relances')
   const maj = (patch, id = b.id) => req('PATCH', `/api/agents/brouillons/${id}`, patch)
 

@@ -36,7 +36,7 @@ ordinateur** (privé, conforme à la Loi 25 / PIPEDA).
   relance dans ton calendrier à 9 h, une seule fois ; « Fait » la retire. Elle part
   aussi si elle n'a plus lieu d'être (date changée, dossier perdu ou supprimé).
 - **Réglages** : ton nom, titre, firme et numéro de permis. Ils servent dans les
-  messages préparés et au bas de l'infolettre.
+  messages préparés.
 - **Agenda** : calendrier mensuel. Clique un jour (ou « + Nouvelle rencontre »)
   pour ajouter une rencontre (titre, type, heure, client lié, lieu, notes).
   - **Sans connexion Outlook** : les rencontres restent dans le CRM ; le bouton
@@ -51,10 +51,9 @@ Les agents préparent des brouillons quand tu ouvres la page **Agents**. Tu choi
 Approuver, Modifier ou Refuser. **Rien ne part tout seul** : approuver ne fait que
 débloquer « Copier » et « Ouvrir le courriel ».
 
-- **Contenu** : deux publications et une infolettre par semaine.
 - **Relances** : un message pour chaque relance due.
-- **Sans permis** (case dans Réglages) : aucun titre, firme ni numéro, contenu informatif
-  seulement, et Relances est en pause.
+- **Sans permis** (case dans Réglages) : aucun titre, firme ni numéro. Les messages
+  se préparent pour l'essai, mais l'envoi reste fermé.
 - **Conformité** : bloque un NAS, un permis manquant, une promesse d'approbation ou un
   taux chiffré. C'est une aide automatique, pas un avis de conformité.
 
