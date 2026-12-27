@@ -20,10 +20,18 @@ ordinateur** (privé, conforme à la Loi 25 / PIPEDA).
 
 ## 🗂️ Les sections (barre de gauche)
 
-- **Pipeline** : tableau visuel — glisse les fiches d'une colonne à l'autre
-  (Nouveau lead → Contacté → Pré-approuvé → En dossier → Financé → Perdu).
-  « + Nouveau client » pour ajouter, clique une fiche pour la modifier (notes
-  datées, prochain suivi…).
+- **Vue d'ensemble** : à faire aujourd'hui, relances en retard, dossiers par
+  étape, clients par source.
+- **Pipeline** : glisse les fiches d'une colonne à l'autre (Nouveau → Appel fait →
+  Documents → Soumis → Approuvé → Notaire → Client à vie). « Perdu » demande la
+  raison. Clique une fiche pour l'ouvrir :
+  - **Fiche** : coordonnées, projet, emprunteurs, partenaire référent, dates de
+    condition, fin de terme, consentement. Jamais de NAS ni de numéro de compte.
+  - **Notes d'appel** : colle ta note (date, statut, résumé, prochaine action,
+    date de relance), vérifie, enregistre. L'historique est gardé.
+  - **Documents** : demandé, reçu, vérifié. Les fichiers restent dans Finmo.
+- **À faire** : relances calculées toutes seules à partir des dates. « Préparer »
+  ouvre un brouillon ; **rien ne part sans toi**.
 - **Agenda** : calendrier mensuel. Clique un jour (ou « + Nouvelle rencontre »)
   pour ajouter une rencontre (titre, type, heure, client lié, lieu, notes).
   - **Sans connexion Outlook** : les rencontres restent dans le CRM ; le bouton
@@ -80,7 +88,7 @@ peux lui demander, par exemple :
 
 - « Voici un courriel de lead : [copier-coller]. Ajoute-le au CRM. »
 - « Quels suivis j'ai à faire cette semaine ? »
-- « Passe le dossier de Marie Tremblay à "Financé". »
+- « Passe le dossier de Marie Tremblay à "Client à vie". »
 - « Fais-moi un résumé de mes dossiers actifs. »
 
 Après une modification faite par Claude, **rafraîchis** la page du CRM (ou clique
@@ -91,7 +99,25 @@ Claude modifie le fichier, pour ne pas écraser un changement.
 
 ---
 
+## 🧪 Essayer sans risque
+
+`npm run demo` ouvre une copie avec 5 clients fictifs sur `http://localhost:4322`,
+dans un dossier à part. `npm test` vérifie les règles et la conversion.
+
 ## 💾 Sauvegarde
+
+Le bouton **⤓ Sauvegarde** télécharge tes clients, partenaires, tâches, agenda local
+et finances (pas les factures jointes). Ce fichier contient des renseignements
+privés : garde-le en lieu sûr.
+
+Avant de passer aux nouvelles étapes, le CRM fait aussi une copie automatique,
+`sauvegarde-avant-parcours-….json` (dans `data/`, ou dans la collection `kv` en
+ligne). Si la copie échoue, rien n'est converti. Pour revenir en arrière : remets
+ce fichier sous le nom `data/crm.json` et, pour la version en ligne, lance
+`npm run upload-data`.
+
+N'ouvre pas les mêmes données avec l'ancienne version du CRM après la conversion :
+elle ne connaît pas les nouvelles étapes.
 
 Ton fichier `data/crm.json` est ta base de données. Comme le dossier est dans
 OneDrive, il est déjà sauvegardé dans le nuage. Tu peux aussi le copier ailleurs

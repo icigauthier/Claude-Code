@@ -30,6 +30,11 @@ export const api = {
     req(`/api/clients/${id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(patch) }),
   remove: (id) => req(`/api/clients/${id}`, { method: 'DELETE' }),
 
+  addCallNote: (id, note) =>
+    req(`/api/clients/${id}/notes`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(note) }),
+  rappelFait: (id, cle) =>
+    req(`/api/clients/${id}/rappels`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ cle }) }),
+
   // Partenaires
   createPartner: (p) =>
     req('/api/partners', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(p) }),

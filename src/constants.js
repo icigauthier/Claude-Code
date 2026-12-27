@@ -1,22 +1,36 @@
-// Étapes du pipeline hypothécaire (ordre = colonnes du tableau)
-export const STAGES = [
-  { key: 'nouveau', label: 'Nouveau lead', color: '#b8894b' },
-  { key: 'contacte', label: 'Contacté', color: '#4f8cae' },
-  { key: 'preapprouve', label: 'Pré-approuvé', color: '#7a9a5b' },
-  { key: 'dossier', label: 'En dossier', color: '#c58b3a' },
-  { key: 'finance', label: 'Financé', color: '#2e7d5b' },
-  { key: 'perdu', label: 'Perdu / inactif', color: '#98918a' },
-]
-
-export const STAGE_MAP = Object.fromEntries(STAGES.map((s) => [s.key, s]))
+// Étapes du pipeline : définies avec les règles du parcours (partagées avec le serveur).
+export { STAGES, STAGE_MAP, RAISONS_PERDU } from './parcours.js'
 
 export const PROJETS = [
   'Achat d’une propriété',
   'Pré-approbation',
   'Refinancement',
   'Renouvellement',
+  'Transfert',
+  'Investissement',
   'Travailleur autonome',
   'Autre',
+]
+
+export const PROVINCES = [
+  'Ontario', 'Québec', 'Alberta', 'Colombie-Britannique', 'Île-du-Prince-Édouard',
+  'Manitoba', 'Nouveau-Brunswick', 'Nouvelle-Écosse', 'Nunavut', 'Saskatchewan',
+  'Terre-Neuve-et-Labrador', 'Territoires du Nord-Ouest', 'Yukon',
+]
+
+export const TYPES_EMPLOI = [
+  'Salarié temps plein',
+  'Salarié temps partiel',
+  'Contractuel',
+  'Travailleur autonome',
+  'Incorporé',
+  'Retraité',
+  'Autre',
+]
+
+export const PROVENANCES = [
+  'Épargne', 'REER (RAP)', 'CELIAPP', 'CELI', 'Don familial', 'Vente d’une propriété',
+  'Valeur nette de la propriété', 'Autre',
 ]
 
 export const ECHEANCIERS = [

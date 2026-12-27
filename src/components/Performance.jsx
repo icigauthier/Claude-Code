@@ -9,7 +9,7 @@ export default function Performance({ clients }) {
       counts[c.statut] = (counts[c.statut] || 0) + 1
     }
     const total = clients.length
-    const finance = counts.finance || 0
+    const finance = counts.client_a_vie || 0
     const perdu = counts.perdu || 0
     const closed = finance + perdu
     const conversion = closed > 0 ? Math.round((finance / closed) * 100) : 0
@@ -24,8 +24,8 @@ export default function Performance({ clients }) {
     <div className="perf">
       <div className="kpi-grid">
         <Kpi label="Dossiers actifs" value={stats.active} strong />
-        <Kpi label="Dossiers financés" value={stats.finance} />
-        <Kpi label="Taux de conversion" value={`${stats.conversion} %`} hint="financés / (financés + perdus)" />
+        <Kpi label="Clients à vie" value={stats.finance} />
+        <Kpi label="Taux de conversion" value={`${stats.conversion} %`} hint="clients à vie / (clients à vie + perdus)" />
         <Kpi label="Total contacts" value={stats.total} />
         <Kpi label="Suivis à faire" value={stats.due} accent={stats.due > 0} />
       </div>

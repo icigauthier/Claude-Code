@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url'
 import * as outlook from './outlook.js'
 import { getNews } from './news.js'
 import * as netlify from './netlify.js'
-import { readData, writeData, fileSet, fileGet } from './storage.js'
+import { readData, writeData, kvGet, fileSet, fileGet } from './storage.js'
 import { setupAuth } from './auth.js'
-import { initPartners } from './seed.js'
+import { assurerMigration } from './migration.js'
+import { STAGE_MAP, ANCIENS_STATUTS, appliquerNote, estDate, masquerNumeros } from './src/parcours.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = process.env.PORT || 4321
@@ -33,6 +34,36 @@ app.use(express.json({ limit: '12mb' })) // marge pour les factures (image/PDF) 
 // transparente sur ton PC en local).
 setupAuth(app)
 
+// Aucune lecture/écriture avant la sauvegarde + conversion des fiches.
+app.use('/api', async (req, res, next) => {
+  try {
+    await assurerMigration(req.path === '/state')
+    next()
+  } catch (e) {
+    console.error('Préparation des données impossible :', e.message)
+    res.status(503).json({ error: 'Données non accessibles : ' + e.message })
+  }
+})
+
+/* ---- Sauvegardes ---- */
+function envoyerJson(res, nom, texte) {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.setHeader('Content-Disposition', `attachment; filename="${nom}"`)
+  res.setHeader('Cache-Control', 'no-store')
+  res.send(texte)
+}
+app.get('/api/sauvegarde', async (req, res) => {
+  envoyerJson(res, `crm-sauvegarde-${aujourdhui()}.json`, JSON.stringify(await readData(), null, 2))
+})
+app.get('/api/sauvegarde/:cle', async (req, res) => {
+  const data = await readData()
+  // Seulement les clés inscrites : jamais les jetons Outlook du même stockage.
+  const cle = (data.sauvegardes || []).find((k) => k === req.params.cle)
+  const texte = cle && (await kvGet(cle))
+  if (!texte) return res.status(404).json({ error: 'Introuvable' })
+  envoyerJson(res, cle, texte)
+})
+
 app.get('/api/state', async (req, res) => {
   const data = await readData()
   data.posts = await readPosts()
@@ -40,36 +71,143 @@ app.get('/api/state', async (req, res) => {
 })
 
 /* ---- Clients ---- */
-app.post('/api/clients', async (req, res) => {
-  const data = await readData()
-  const now = new Date().toISOString()
-  const client = {
-    id: newId('cl_'),
-    nom: '', courriel: '', telephone: '', statut: 'nouveau',
-    projet: '', echeancier: '', ville: '', source: '',
-    dossierFinmo: '', prochainSuivi: '', notes: [], source_partner_id: '',
-    ...req.body,
-    cree: now, maj: now,
+// Date du jour au Québec/Ontario, même si l'hébergeur est en temps universel.
+function aujourdhui() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: process.env.MS_TIMEZONE || 'America/Toronto',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date())
+}
+
+const CLIENT_VIDE = {
+  nom: '', courriel: '', telephone: '', langue: 'francais', province: '', ville: '',
+  statut: 'nouveau', raisonPerdu: '', projet: '', echeancier: '',
+  prixVise: '', miseDeFonds: '', miseProvenance: '',
+  emprunteurs: [], dettes: '', source: '', source_partner_id: '',
+  renouvellement: '', dateCloture: '', consentementNotes: '', consentementDate: '',
+  dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
+  documents: [], conditions: [], notes: [], rappelsFaits: {},
+}
+// Champs gérés par le serveur : ignorés s'ils reviennent de l'interface.
+const CLIENT_INTERNES = ['id', 'cree', 'maj', 'etapes', 'ancienStatut']
+const EMPRUNTEUR = ['nom', 'typeEmploi', 'revenu']
+const refus = (message) => Object.assign(new Error(message), { status: 400 })
+
+// Masque NAS / comptes / cartes dans tous les textes, à toute profondeur.
+// Exclus : ce qui est légitimement une suite de chiffres (téléphone, dossier…).
+const SANS_MASQUE = new Set(['telephone', 'courriel', 'dossierFinmo', 'source_partner_id', 'id'])
+function nettoyer(v, cle) {
+  if (typeof v === 'string') return SANS_MASQUE.has(cle) ? v : masquerNumeros(v)
+  if (Array.isArray(v)) return v.map((x) => nettoyer(x))
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, nettoyer(x, k)]))
   }
+  return v
+}
+
+// Valide ce qui entre. Liste fermée : un champ « NAS » ou « compte » est refusé.
+function lirePatch(body, existant = {}) {
+  const patch = {}
+  for (const [k, v] of Object.entries(body || {})) {
+    if (CLIENT_INTERNES.includes(k)) continue
+    if (!(k in CLIENT_VIDE)) {
+      if (k in existant && !/^(nas|sin)$|compte|account/i.test(k)) continue // vieux champ, laissé tel quel
+      throw refus(`Champ non permis : ${k}`)
+    }
+    if (Array.isArray(CLIENT_VIDE[k]) && !Array.isArray(v)) throw refus(`Format invalide : ${k}`)
+    patch[k] = nettoyer(v, k)
+  }
+  if (patch.emprunteurs) {
+    if (patch.emprunteurs.length > 2) throw refus('Deux emprunteurs au maximum.')
+    patch.emprunteurs = patch.emprunteurs.map((e) =>
+      Object.fromEntries(EMPRUNTEUR.map((k) => [k, e?.[k] ?? ''])),
+    )
+  }
+  if (patch.statut !== undefined) {
+    patch.statut = ANCIENS_STATUTS[patch.statut] || patch.statut
+    if (!STAGE_MAP[patch.statut]) throw refus(`Étape inconnue : ${patch.statut}`)
+  }
+  return patch
+}
+
+// Applique le patch, note la date d'entrée dans l'étape, exige la raison d'une perte.
+function finaliserClient(avant, patch) {
+  const c = { ...avant, ...patch }
+  if (c.statut === 'perdu' && !String(c.raisonPerdu || '').trim()) {
+    throw refus('Indique la raison de la perte.')
+  }
+  if (c.statut !== avant.statut || !avant.etapes) {
+    c.etapes = { ...avant.etapes, [c.statut]: aujourdhui() }
+    // Un dossier perdu puis repris ne garde pas son ancienne raison.
+    if (avant.statut === 'perdu' && c.statut !== 'perdu') c.raisonPerdu = ''
+    if (c.statut === 'client_a_vie' && !c.dateCloture) c.dateCloture = aujourdhui()
+  }
+  c.maj = new Date().toISOString()
+  return c
+}
+
+const routeClient = (fn) => async (req, res) => {
+  try {
+    await fn(req, res)
+  } catch (e) {
+    if (!e.status) console.error(e)
+    res.status(e.status || 500).json({ error: e.message })
+  }
+}
+
+app.post('/api/clients', routeClient(async (req, res) => {
+  const patch = lirePatch(req.body)
+  const data = await readData()
+  const base = { id: newId('cl_'), ...CLIENT_VIDE, cree: new Date().toISOString() }
+  const client = finaliserClient(base, patch)
   data.clients.unshift(client)
   markPartnerWon(data, client.source_partner_id)
   await writeData(data)
   res.status(201).json(client)
-})
+}))
 
-app.patch('/api/clients/:id', async (req, res) => {
+app.patch('/api/clients/:id', routeClient(async (req, res) => {
   const data = await readData()
   const i = data.clients.findIndex((c) => c.id === req.params.id)
   if (i === -1) return res.status(404).json({ error: 'Introuvable' })
-  data.clients[i] = {
-    ...data.clients[i], ...req.body,
-    id: data.clients[i].id, cree: data.clients[i].cree,
-    maj: new Date().toISOString(),
-  }
+  data.clients[i] = finaliserClient(data.clients[i], lirePatch(req.body, data.clients[i]))
   markPartnerWon(data, data.clients[i].source_partner_id)
   await writeData(data)
   res.json(data.clients[i])
-})
+}))
+
+// Note d'appel validée : s'ajoute à l'historique et met le dossier à jour.
+app.post('/api/clients/:id/notes', routeClient(async (req, res) => {
+  const n = nettoyer(req.body || {})
+  if (!estDate(n.date)) throw refus('Date de l’appel manquante ou invalide.')
+  if (n.relance && !estDate(n.relance)) throw refus('Date de relance invalide.')
+  if (!STAGE_MAP[n.statut]) throw refus('Choisis le statut.')
+  if (!String(n.resume || '').trim()) throw refus('Le résumé est vide.')
+  const data = await readData()
+  const i = data.clients.findIndex((c) => c.id === req.params.id)
+  if (i === -1) return res.status(404).json({ error: 'Introuvable' })
+  const avant = data.clients[i]
+  data.clients[i] = finaliserClient(avant, appliquerNote(avant, {
+    id: newId('no_'), date: n.date, statut: n.statut, resume: String(n.resume).trim(),
+    prochaineAction: String(n.prochaineAction || ''), relance: n.relance || '',
+    raisonPerdu: n.raisonPerdu || avant.raisonPerdu,
+  }))
+  await writeData(data)
+  res.status(201).json(data.clients[i])
+}))
+
+// « Fait » : écrit une seule clé, sans renvoyer toute la fiche.
+app.post('/api/clients/:id/rappels', routeClient(async (req, res) => {
+  const cle = req.body?.cle
+  if (typeof cle !== 'string' || !/^[\w:-]{3,80}$/.test(cle)) throw refus('Relance invalide.')
+  const data = await readData()
+  const i = data.clients.findIndex((c) => c.id === req.params.id)
+  if (i === -1) return res.status(404).json({ error: 'Introuvable' })
+  const c = data.clients[i]
+  data.clients[i] = { ...c, rappelsFaits: { ...c.rappelsFaits, [cle]: aujourdhui() } }
+  await writeData(data)
+  res.json(data.clients[i])
+}))
 
 app.delete('/api/clients/:id', async (req, res) => {
   const data = await readData()
@@ -425,13 +563,13 @@ app.delete('/api/outlook/events/:id', async (req, res) => {
 /* ---- Import automatique des leads (courriels du formulaire → fiches) ---- */
 function leadToClient(L, now) {
   return {
-    id: newId('cl_'),
+    id: newId('cl_'), ...CLIENT_VIDE,
     nom: L.nom || '', courriel: L.courriel || '', telephone: L.telephone || '',
-    statut: 'nouveau',
+    etapes: { nouveau: aujourdhui() },
     projet: L.projet || '', echeancier: L.echeancier || '', ville: L.ville || '',
     source: L.source || 'Formulaire du site',
     dossierFinmo: '', prochainSuivi: '',
-    notes: L.message ? [{ date: now.slice(0, 10), text: 'Message du formulaire : ' + L.message }] : [],
+    notes: L.message ? [{ date: aujourdhui(), text: 'Message du formulaire : ' + masquerNumeros(L.message) }] : [],
     cree: now, maj: now,
   }
 }
@@ -714,5 +852,4 @@ app.listen(PORT, () => {
   console.log(`\n  CRM iciGauthier en marche  →  http://localhost:${PORT}\n`)
 })
 
-// Réinitialise une seule fois le carnet de partenaires (à la demande).
-initPartners()
+assurerMigration().catch((e) => console.error('Préparation des données :', e.message))

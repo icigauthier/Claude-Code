@@ -18,6 +18,8 @@ export default function Agenda({
   onNewEvent,
   partners,
   onContact,
+  rappels,
+  onOpenRappel,
 }) {
   const today = new Date()
   const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
@@ -73,6 +75,13 @@ export default function Agenda({
     }
     return map
   }, [partners])
+
+  // Relances clients calculées à partir des dossiers (pas de copie dans Outlook).
+  const rappelsByDate = useMemo(() => {
+    const map = {}
+    for (const r of rappels || []) (map[r.date] || (map[r.date] = [])).push(r)
+    return map
+  }, [rappels])
 
   const shift = (n) => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + n, 1))
 
@@ -142,6 +151,19 @@ export default function Agenda({
                   {list.length > 4 && (
                     <span className="cal__more">+{list.length - 4} autres</span>
                   )}
+                  {(rappelsByDate[key] || []).map((r) => (
+                    <button
+                      key={r.id}
+                      className="cal__event cal__event--rappel"
+                      onClick={(ev) => {
+                        ev.stopPropagation()
+                        onOpenRappel(r)
+                      }}
+                      title={`${r.nom} : ${r.titre}`}
+                    >
+                      ⏰ {r.nom} : {r.titre}
+                    </button>
+                  ))}
                   {(relancesByDate[key] || []).map((p) => (
                     <button
                       key={'rel-' + p.id}

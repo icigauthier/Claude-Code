@@ -66,8 +66,12 @@ export async function readData() {
   try {
     const raw = await fs.readFile(DATA_FILE, 'utf8')
     return normalize(JSON.parse(raw))
-  } catch {
-    return emptyData()
+  } catch (e) {
+    // Fichier absent = première utilisation. Toute autre erreur (fichier
+    // abîmé, verrouillé par OneDrive…) doit s'arrêter ici : repartir à vide
+    // écraserait les vraies données au prochain enregistrement.
+    if (e.code === 'ENOENT') return emptyData()
+    throw new Error('data/crm.json est illisible : ' + e.message)
   }
 }
 

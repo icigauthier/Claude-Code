@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { STAGES, STAGE_MAP, EVENT_TYPE_MAP } from '../constants.js'
-import { fmtMoney, fmtDate, isFollowUpDue, todayISO } from '../format.js'
+import { STAGES, EVENT_TYPE_MAP } from '../constants.js'
+import { fmtMoney, fmtDate, todayISO } from '../format.js'
 import { api } from '../api.js'
 import { getReadSet } from '../newsRead.js'
 import GlowCard from './GlowCard.jsx'
+import RappelItem from './RappelItem.jsx'
 
 export default function Overview({
   clients,
@@ -14,6 +15,10 @@ export default function Overview({
   onNavigate,
   onOpenClient,
   onNewClient,
+  rappels,
+  onPrepare,
+  onDone,
+  onToggleTodo,
 }) {
   const [upcoming, setUpcoming] = useState([])
   const [news, setNews] = useState(null)
@@ -53,12 +58,58 @@ export default function Overview({
   const pipeline = useMemo(() => {
     const counts = Object.fromEntries(STAGES.map((s) => [s.key, 0]))
     for (const c of clients) counts[c.statut] = (counts[c.statut] || 0) + 1
-    const finance = counts.finance || 0
+    const vie = counts.client_a_vie || 0
     const perdu = counts.perdu || 0
-    const active = clients.length - finance - perdu
-    const due = clients.filter(isFollowUpDue)
-    return { counts, active, finance, due }
+    return { counts, active: clients.length - vie - perdu, vie, perdu }
   }, [clients])
+
+  // ---- Relances et tâches du jour ----
+  const jour = todayISO()
+  const clientById = Object.fromEntries(clients.map((c) => [c.id, c]))
+  const datees = todos.filter((t) => !t.done && t.due)
+  const duJour = {
+    rappels: rappels.filter((r) => r.date === jour),
+    todos: datees.filter((t) => t.due === jour),
+    events: upcoming.filter((e) => e.date === jour),
+  }
+  const enRetard = {
+    rappels: rappels.filter((r) => r.date < jour),
+    todos: datees.filter((t) => t.due < jour),
+  }
+  const nbJour = duJour.rappels.length + duJour.todos.length + duJour.events.length
+  const nbRetard = enRetard.rappels.length + enRetard.todos.length
+
+  // ---- Clients par source ----
+  const sources = useMemo(() => {
+    const m = {}
+    for (const c of clients) {
+      const s = c.source || 'Non précisée'
+      m[s] = (m[s] || 0) + 1
+    }
+    return Object.entries(m).sort((a, b) => b[1] - a[1])
+  }, [clients])
+  const maxSource = Math.max(1, ...sources.map(([, n]) => n))
+
+  const liste = ({ rappels: rs, todos: ts, events: es = [] }) => (
+    <ul className="rappels">
+      {es.map((e) => (
+        <li key={e.id} className="rappel">
+          <span className="rappel__titre">🗓 {e.heureDebut} {e.titre || 'Sans titre'}</span>
+        </li>
+      ))}
+      {rs.map((r) => (
+        <RappelItem key={r.id} rappel={r} client={clientById[r.clientId]} onOpen={onOpenClient} onPrepare={onPrepare} onDone={onDone} />
+      ))}
+      {ts.map((t) => (
+        <li key={t.id} className="rappel">
+          <label className="case">
+            <input type="checkbox" checked={false} onChange={() => onToggleTodo(t)} /> {t.text}
+          </label>
+          <small className="rappel__date">{fmtDate(t.due)}</small>
+        </li>
+      ))}
+    </ul>
+  )
 
   // ---- Finance (année en cours) ----
   const fin = useMemo(() => {
@@ -114,54 +165,52 @@ export default function Overview({
       </div>
 
       <div className="ov-grid">
-        {/* Pipeline */}
         <GlowCard className="ov-card">
           <header className="ov-card__head">
-            <h3>Pipeline</h3>
+            <h3>À faire aujourd’hui ({nbJour})</h3>
+            <button className="ov-link" onClick={() => onNavigate('todo')}>Voir →</button>
+          </header>
+          {nbJour ? liste(duJour) : <p className="ov-empty">Rien pour aujourd’hui 🎉</p>}
+        </GlowCard>
+
+        <GlowCard className={`ov-card ${nbRetard ? 'ov-card--late' : ''}`}>
+          <header className="ov-card__head">
+            <h3>Relances en retard ({nbRetard})</h3>
+            <button className="ov-link" onClick={() => onNavigate('todo')}>Voir →</button>
+          </header>
+          {nbRetard ? liste(enRetard) : <p className="ov-empty">Aucun retard 🎉</p>}
+        </GlowCard>
+
+        <GlowCard className="ov-card">
+          <header className="ov-card__head">
+            <h3>Dossiers par étape</h3>
             <div className="ov-head-actions">
-              <button className="ov-link ov-link--btn" onClick={onNewClient}>
-                + Client
-              </button>
-              <button className="ov-link" onClick={() => onNavigate('pipeline')}>
-                Voir →
-              </button>
+              <button className="ov-link ov-link--btn" onClick={onNewClient}>+ Client</button>
+              <button className="ov-link" onClick={() => onNavigate('pipeline')}>Voir →</button>
             </div>
           </header>
           <div className="ov-stats">
-            <div className="ov-stat">
-              <span className="ov-stat__num">{pipeline.active}</span>
-              <span className="ov-stat__lbl">Actifs</span>
-            </div>
-            <div className={`ov-stat ${pipeline.due.length ? 'is-warn' : ''}`}>
-              <span className="ov-stat__num">{pipeline.due.length}</span>
-              <span className="ov-stat__lbl">Suivis dûs</span>
-            </div>
-            <div className="ov-stat">
-              <span className="ov-stat__num">{pipeline.finance}</span>
-              <span className="ov-stat__lbl">Financés</span>
-            </div>
+            {[[pipeline.active, 'Actifs'], [pipeline.vie, 'Clients à vie'], [pipeline.perdu, 'Perdus']].map(([n, l]) => (
+              <div className="ov-stat" key={l}>
+                <span className="ov-stat__num">{n}</span>
+                <span className="ov-stat__lbl">{l}</span>
+              </div>
+            ))}
           </div>
           <div className="ov-bars">
-            {STAGES.map((s) => {
-              const n = pipeline.counts[s.key] || 0
-              return (
-                <div className="ov-bar-row" key={s.key}>
-                  <span className="ov-bar-lbl">{s.label}</span>
-                  <div className="ov-bar-track">
-                    <div
-                      className="ov-bar-fill"
-                      style={{
-                        width: `${(n / maxCount) * 100}%`,
-                        background: s.color,
-                        minWidth: n > 0 ? '1.4rem' : 0,
-                      }}
-                    >
-                      {n > 0 && <span>{n}</span>}
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
+            {STAGES.map((s) => (
+              <Barre key={s.key} label={s.label} n={pipeline.counts[s.key] || 0} max={maxCount} color={s.color} />
+            ))}
+          </div>
+        </GlowCard>
+
+        <GlowCard className="ov-card">
+          <header className="ov-card__head"><h3>Clients par source</h3></header>
+          <div className="ov-bars">
+            {sources.map(([nom, n]) => (
+              <Barre key={nom} label={nom} n={n} max={maxSource} color="var(--gold-600)" />
+            ))}
+            {sources.length === 0 && <p className="ov-empty">Aucun client pour l’instant.</p>}
           </div>
         </GlowCard>
 
@@ -202,7 +251,7 @@ export default function Overview({
         {/* À faire */}
         <GlowCard className="ov-card">
           <header className="ov-card__head">
-            <h3>À faire</h3>
+            <h3>Mes tâches</h3>
             <button className="ov-link" onClick={() => onNavigate('todo')}>
               Voir →
             </button>
@@ -334,12 +383,27 @@ export default function Overview({
             ))}
             {renewals.length === 0 && (
               <li className="ov-empty">
-                Aucun renouvellement à l’horizon. Ils apparaîtront ici quand tu passeras
-                un dossier à « Financé ».
+                Aucun renouvellement à l’horizon. Ils apparaissent ici dès qu’une fiche a une
+                date de fin de terme.
               </li>
             )}
           </ul>
         </GlowCard>
+      </div>
+    </div>
+  )
+}
+
+function Barre({ label, n, max, color }) {
+  return (
+    <div className="ov-bar-row">
+      <span className="ov-bar-lbl">{label}</span>
+      <div className="ov-bar-track">
+        {n > 0 && (
+          <div className="ov-bar-fill" style={{ width: `${(n / max) * 100}%`, background: color, minWidth: '1.4rem' }}>
+            <span>{n}</span>
+          </div>
+        )}
       </div>
     </div>
   )

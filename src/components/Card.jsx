@@ -31,7 +31,17 @@ export default function Card({ client, onOpen, onDragStart, onDragEnd, dragging 
         {client.telephone && <span>☎ {client.telephone}</span>}
       </div>
 
-      {client.prochainSuivi && (
+      {client.statut === 'perdu' && client.raisonPerdu && (
+        <div className="card__meta">Raison : {client.raisonPerdu}</div>
+      )}
+
+      {client.documents?.some((d) => d.demande) && (
+        <div className="card__meta">
+          📄 {client.documents.filter((d) => d.recu).length}/{client.documents.filter((d) => d.demande).length} reçus
+        </div>
+      )}
+
+      {client.prochainSuivi && client.statut !== 'perdu' && !client.rappelsFaits?.[`suivi:${client.prochainSuivi}`] && (
         <div className={`card__follow ${due ? 'is-due' : ''}`}>
           {due ? '⏰ Suivi dû' : '🗓 Suivi'} · {fmtDate(client.prochainSuivi)}
         </div>

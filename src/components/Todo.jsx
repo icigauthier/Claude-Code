@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { EVENT_TYPE_MAP } from '../constants.js'
 import { fmtDate, todayISO } from '../format.js'
+import { plusJours } from '../parcours.js'
+import RappelItem from './RappelItem.jsx'
 
 export default function Todo({
   todos,
@@ -11,6 +13,11 @@ export default function Todo({
   version,
   partners,
   onContact,
+  rappels,
+  clients,
+  onOpenClient,
+  onPrepare,
+  onDone,
 }) {
   const [text, setText] = useState('')
   const [upcoming, setUpcoming] = useState([])
@@ -35,6 +42,13 @@ export default function Todo({
   }, [loadUpcoming, version])
 
   const today = todayISO()
+  const clientById = Object.fromEntries(clients.map((c) => [c.id, c]))
+  const horizon = plusJours(today, 30)
+  const groupes = [
+    ['En retard', rappels.filter((r) => r.date < today)],
+    ['Aujourd’hui', rappels.filter((r) => r.date === today)],
+    ['30 prochains jours', rappels.filter((r) => r.date > today && r.date <= horizon)],
+  ]
   const partnerById = Object.fromEntries((partners || []).map((p) => [p.id, p]))
 
   // Tâches en cours, triées par date d'échéance (les plus proches d'abord ;
@@ -88,6 +102,25 @@ export default function Todo({
 
   return (
     <div className="todo">
+      <div className="todo__col todo__col--wide">
+        <h3>Relances clients</h3>
+        {groupes.map(([titre, items]) =>
+          items.length ? (
+            <section key={titre}>
+              <h4 className="todo__done-title">{titre} ({items.length})</h4>
+              <ul className="rappels">
+                {items.map((r) => (
+                  <RappelItem key={r.id} rappel={r} client={clientById[r.clientId]} onOpen={onOpenClient} onPrepare={onPrepare} onDone={onDone} />
+                ))}
+              </ul>
+            </section>
+          ) : null,
+        )}
+        {groupes.every(([, items]) => !items.length) && (
+          <p className="todo__empty">Aucune relance d’ici 30 jours.</p>
+        )}
+      </div>
+
       <div className="todo__col">
         <h3>Mes tâches</h3>
         <form className="todo__add" onSubmit={add}>

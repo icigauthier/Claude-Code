@@ -22,7 +22,7 @@ export default function Board({ clients, onOpen, onMove }) {
   }
 
   return (
-    <div className="board">
+    <div className="board board--clients">
       {STAGES.map((stage) => {
         const items = byStage[stage.key] || []
         return (

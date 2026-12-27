@@ -15,6 +15,7 @@ dist-ssr
 # Données privées et secrets — NE JAMAIS publier sur GitHub
 # (clients, config Netlify/Microsoft, jetons de connexion Outlook)
 data/
+data-demo/
 *.zip
 .env
 .env.local

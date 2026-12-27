@@ -1,3 +1,5 @@
+import { estActif } from './parcours.js'
+
 const money = new Intl.NumberFormat('fr-CA', {
   style: 'currency',
   currency: 'CAD',
@@ -10,7 +12,10 @@ export function fmtMoney(v) {
 }
 
 export function todayISO() {
-  return new Date().toISOString().slice(0, 10)
+  // Date locale (toISOString donnerait déjà demain en soirée).
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
 export function fmtDate(iso) {
@@ -24,10 +29,10 @@ export function fmtDate(iso) {
   })
 }
 
-// Un suivi est « dû » si sa date est aujourd'hui ou passée et que le
-// dossier est encore actif (ni financé, ni perdu).
+// Un suivi est « dû » si sa date est aujourd'hui ou passée, qu'il n'est pas
+// marqué fait et que le dossier est encore actif.
 export function isFollowUpDue(client) {
-  if (!client.prochainSuivi) return false
-  if (client.statut === 'finance' || client.statut === 'perdu') return false
+  if (!client.prochainSuivi || !estActif(client)) return false
+  if (client.rappelsFaits?.[`suivi:${client.prochainSuivi}`]) return false
   return client.prochainSuivi <= todayISO()
 }

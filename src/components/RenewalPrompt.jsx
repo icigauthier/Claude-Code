@@ -35,17 +35,17 @@ export default function RenewalPrompt({ client, onConfirm, onSkip }) {
     <div className="overlay" onClick={onSkip}>
       <div className="sheet sheet--sm" onClick={(e) => e.stopPropagation()}>
         <header className="sheet__head">
-          <h2>🎉 Dossier financé !</h2>
+          <h2>🎉 Nouveau client à vie !</h2>
           <button className="icon-btn" onClick={onSkip} aria-label="Fermer">✕</button>
         </header>
         <div className="sheet__body">
           <p className="prompt-text">
-            Quand est le <strong>renouvellement</strong> de{' '}
-            <strong>{client.nom || 'ce client'}</strong> ? Je l’ajoute à ton agenda
-            — avec un <strong>rappel 6 mois avant</strong> pour le contacter à temps.
+            Quand se termine le <strong>terme</strong> de{' '}
+            <strong>{client.nom || 'ce client'}</strong> ? Tu auras des rappels{' '}
+            <strong>180, 120 et 60 jours avant</strong>, dans « À faire » et l’agenda.
           </p>
           <label className="field">
-            <span className="field__label">Date de renouvellement</span>
+            <span className="field__label">Date de fin de terme</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} autoFocus />
           </label>
 
@@ -59,7 +59,7 @@ export default function RenewalPrompt({ client, onConfirm, onSkip }) {
                 onClick={confirm}
                 disabled={saving || !date}
               >
-                {saving ? 'Ajout…' : 'Ajouter à l’agenda'}
+                {saving ? 'Enregistrement…' : 'Enregistrer la date'}
               </button>
             </div>
           </footer>

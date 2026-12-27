@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from './api.js'
 import { PARTNER_INDUSTRY_MAP } from './constants.js'
+import { tousLesRappels } from './parcours.js'
+import { todayISO } from './format.js'
 import BackgroundPaths from './components/BackgroundPaths.jsx'
 import Overview from './components/Overview.jsx'
 import Board from './components/Board.jsx'
@@ -15,15 +17,11 @@ import PartnerModal from './components/PartnerModal.jsx'
 import EventModal from './components/EventModal.jsx'
 import RenewalPrompt from './components/RenewalPrompt.jsx'
 import ContactModal from './components/ContactModal.jsx'
+import LostPrompt from './components/LostPrompt.jsx'
+import MessageModal from './components/MessageModal.jsx'
 
 const pad2 = (x) => String(x).padStart(2, '0')
 const isoLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
-
-// Soustrait n mois à une date « AAAA-MM-JJ » (gère le débordement de mois).
-function minusMonths(isoDate, n) {
-  const [y, m, d] = isoDate.split('-').map(Number)
-  return isoLocal(new Date(y, m - 1 - n, d))
-}
 
 const NAV = [
   { key: 'overview', label: "Vue d'ensemble", icon: '◧' },
@@ -54,6 +52,8 @@ export default function App() {
   const [eventsVersion, setEventsVersion] = useState(0)
   const [renewalFor, setRenewalFor] = useState(null)
   const [contactFor, setContactFor] = useState(null)
+  const [lostFor, setLostFor] = useState(null)
+  const [messageFor, setMessageFor] = useState(null)
   const [toast, setToast] = useState('')
 
   async function load() {
@@ -146,16 +146,12 @@ export default function App() {
   }, [toast])
 
   // ---- Clients ----
-  async function saveClient(patch) {
-    const wasFinance = editingClient?.statut === 'finance'
-    let saved
-    if (editingClient && editingClient.id) {
-      saved = await api.update(editingClient.id, patch)
-      setClients((cs) => cs.map((c) => (c.id === saved.id ? saved : c)))
-    } else {
-      saved = await api.create(patch)
-      setClients((cs) => [saved, ...cs])
-    }
+  // Après tout enregistrement : liste à jour, partenaire référent « gagné »,
+  // et demande de la fin de terme quand un dossier devient client à vie.
+  function clientEnregistre(saved, avant) {
+    setClients((cs) =>
+      cs.some((c) => c.id === saved.id) ? cs.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...cs],
+    )
     if (saved.source_partner_id) {
       setPartners((ps) =>
         ps.map((p) =>
@@ -165,24 +161,51 @@ export default function App() {
         ),
       )
     }
+    if (saved.statut === 'client_a_vie' && avant?.statut !== 'client_a_vie' && !saved.renouvellement) {
+      setRenewalFor(saved)
+    }
+  }
+  async function saveClient(patch) {
+    const avant = clients.find((c) => c.id === editingClient?.id)
+    const saved = avant ? await api.update(avant.id, patch) : await api.create(patch)
     setEditingClient(null)
-    if (saved.statut === 'finance' && !wasFinance) setRenewalFor(saved)
+    clientEnregistre(saved, avant)
+  }
+  async function saveCallNote(client, note) {
+    const avant = clients.find((c) => c.id === client.id)
+    const saved = await api.addCallNote(client.id, note)
+    clientEnregistre(saved, avant)
+    setToast('Note d’appel enregistrée')
+    return saved
   }
   async function deleteClient(id) {
     await api.remove(id)
     setClients((cs) => cs.filter((c) => c.id !== id))
     setEditingClient(null)
   }
-  async function moveClient(id, statut) {
-    const prev = clients
-    const current = clients.find((c) => c.id === id)
-    const becameFinance = statut === 'finance' && current?.statut !== 'finance'
-    setClients((cs) => cs.map((c) => (c.id === id ? { ...c, statut } : c)))
+  async function moveClient(id, statut, raisonPerdu) {
+    const avant = clients.find((c) => c.id === id)
+    if (!avant) return
+    if (statut === 'perdu' && !raisonPerdu) {
+      setLostFor(avant)
+      return
+    }
+    const patch = raisonPerdu ? { statut, raisonPerdu } : { statut }
+    setClients((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c)))
     try {
-      await api.update(id, { statut })
-      if (becameFinance && current) setRenewalFor({ ...current, statut })
-    } catch {
-      setClients(prev)
+      clientEnregistre(await api.update(id, patch), avant)
+    } catch (e) {
+      setClients((cs) => cs.map((c) => (c.id === id ? avant : c)))
+      setToast(`Déplacement annulé : ${e.message}`)
+    }
+  }
+  async function rappelFait(r) {
+    try {
+      const saved = await api.rappelFait(r.clientId, r.cle)
+      setClients((cs) => cs.map((c) => (c.id === saved.id ? saved : c)))
+      setMessageFor(null)
+    } catch (e) {
+      setToast(`Non enregistré : ${e.message}`)
     }
   }
 
@@ -294,52 +317,16 @@ export default function App() {
     setEventsVersion((v) => v + 1)
   }
 
-  // Ajoute une rencontre à l'agenda (Outlook si connecté, sinon local).
-  async function addAgendaEvent(ev) {
-    if (outlook.connected) return api.createOutlookEvent(ev)
-    const created = await api.createEvent(ev)
-    setEvents((es) => [created, ...es])
-    return created
-  }
-
-  // Depuis le popup « Financé » : crée le rappel 6 mois avant + l'échéance.
-  async function createRenewalEvent(client, date) {
-    const nom = client.nom || 'client'
-    const cid = client.id || ''
-    const rappelDate = minusMonths(date, 6)
-
-    await addAgendaEvent({
-      titre: `📞 Contacter ${nom} — renouvellement`,
-      type: 'Renouvellement',
-      date: rappelDate,
-      heureDebut: '09:00',
-      heureFin: '09:30',
-      clientId: cid,
-      lieu: '',
-      notes: `Rappel : renouvellement de ${nom} le ${date}. Le contacter maintenant pour magasiner son renouvellement (6 mois d'avance).`,
-    })
-
-    await addAgendaEvent({
-      titre: `Renouvellement — ${nom} (échéance)`,
-      type: 'Renouvellement',
-      date,
-      heureDebut: '09:00',
-      heureFin: '09:30',
-      clientId: cid,
-      lieu: '',
-      notes: `Date de renouvellement hypothécaire de ${nom}.`,
-    })
-
-    if (client.id) {
-      try {
-        const upd = await api.update(client.id, { renouvellement: date })
-        setClients((cs) => cs.map((c) => (c.id === upd.id ? upd : c)))
-      } catch {
-        /* ignore */
-      }
+  // Depuis « Nouveau client à vie » : inscrit la fin de terme. Les rappels à
+  // 180, 120 et 60 jours en découlent tout seuls.
+  async function saveRenewal(client, date) {
+    try {
+      const upd = await api.update(client.id, { renouvellement: date })
+      setClients((cs) => cs.map((c) => (c.id === upd.id ? upd : c)))
+      setRenewalFor(null)
+    } catch (e) {
+      setToast(`Non enregistré : ${e.message}`)
     }
-    setEventsVersion((v) => v + 1)
-    setRenewalFor(null)
   }
 
   // Rencontres à venir (aujourd'hui → +45 jours) pour la vue « À faire ».
@@ -383,6 +370,10 @@ export default function App() {
         .some((v) => v.toLowerCase().includes(q)),
     )
   }, [clients, query])
+
+  // Date recalculée à chaque rendu : l'onglet peut rester ouvert toute la nuit.
+  const jour = todayISO()
+  const rappels = useMemo(() => tousLesRappels(clients, jour), [clients, jour])
 
   const showSearch = view === 'pipeline' || view === 'contacts'
   const title = NAV.find((n) => n.key === view)?.label
@@ -435,6 +426,9 @@ export default function App() {
                 ⤵ Leads
               </button>
             )}
+            <a className="btn btn--ghost" href="/api/sauvegarde" download title="Télécharger une copie de tes données (clients, partenaires, tâches, finances)">
+              ⤓ Sauvegarde
+            </a>
             {showSearch && (
               <button className="btn btn--primary" onClick={() => setEditingClient({})}>
                 + Nouveau client
@@ -467,6 +461,10 @@ export default function App() {
               onNavigate={setView}
               onOpenClient={setEditingClient}
               onNewClient={() => setEditingClient({})}
+              rappels={rappels}
+              onPrepare={setMessageFor}
+              onDone={rappelFait}
+              onToggleTodo={toggleTodo}
             />
           ) : view === 'pipeline' ? (
             <Board clients={filtered} onOpen={setEditingClient} onMove={moveClient} />
@@ -480,6 +478,8 @@ export default function App() {
               onNewEvent={(date) => setEditingEvent({ date })}
               partners={partners}
               onContact={setContactFor}
+              rappels={rappels}
+              onOpenRappel={setMessageFor}
             />
           ) : view === 'todo' ? (
             <Todo
@@ -491,6 +491,11 @@ export default function App() {
               version={eventsVersion}
               partners={partners}
               onContact={setContactFor}
+              rappels={rappels}
+              clients={clients}
+              onOpenClient={setEditingClient}
+              onPrepare={setMessageFor}
+              onDone={rappelFait}
             />
           ) : view === 'finance' ? (
             <Finance finances={finances} onAdd={addFinance} onDelete={deleteFinance} />
@@ -517,6 +522,7 @@ export default function App() {
           partners={partners}
           onClose={() => setEditingClient(null)}
           onSave={saveClient}
+          onCallNote={saveCallNote}
           onDelete={deleteClient}
         />
       )}
@@ -546,8 +552,26 @@ export default function App() {
       {renewalFor && (
         <RenewalPrompt
           client={renewalFor}
-          onConfirm={(date) => createRenewalEvent(renewalFor, date)}
+          onConfirm={(date) => saveRenewal(renewalFor, date)}
           onSkip={() => setRenewalFor(null)}
+        />
+      )}
+      {lostFor && (
+        <LostPrompt
+          client={lostFor}
+          onCancel={() => setLostFor(null)}
+          onConfirm={async (raison) => {
+            await moveClient(lostFor.id, 'perdu', raison)
+            setLostFor(null)
+          }}
+        />
+      )}
+      {messageFor && (
+        <MessageModal
+          client={clients.find((c) => c.id === messageFor.clientId) || {}}
+          rappel={messageFor}
+          onClose={() => setMessageFor(null)}
+          onDone={rappelFait}
         />
       )}
       {contactFor && (
