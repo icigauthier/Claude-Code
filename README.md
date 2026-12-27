@@ -102,7 +102,7 @@ Claude modifie le fichier, pour ne pas écraser un changement.
 
 ## 🧪 Essayer sans risque
 
-`npm run demo` ouvre une copie avec 5 clients fictifs sur `http://localhost:4322`,
+Double-clique sur `DEMO.cmd` (ou `npm run demo`) : ça ouvre une copie avec 5 clients fictifs sur `http://localhost:4322`,
 dans un dossier à part. `npm test` vérifie les règles et la conversion.
 
 ## 💾 Sauvegarde

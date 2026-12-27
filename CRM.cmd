@@ -8,6 +8,11 @@ set "MONGODB_URI="
 set "DATA_DIR="
 set "NODE_ENV="
 set "PORT="
+rem --- DEMO.cmd appelle ce fichier avec "demo" : clients fictifs, dossier a part ---
+set "SCRIPT=server.js"
+set "PAGE=http://localhost:4321"
+if /i "%~1"=="demo" set "SCRIPT=scripts\demo.mjs"
+if /i "%~1"=="demo" set "PAGE=http://localhost:4322"
 
 where node >nul 2>&1
 if errorlevel 1 goto sansnode
@@ -29,8 +34,8 @@ echo   (Le navigateur va s'ouvrir tout seul dans quelques secondes.)
 echo   Pour arreter le CRM : ferme cette fenetre.
 echo.
 rem --- Ouvre le navigateur apres 3 secondes, le temps que le serveur demarre ---
-start "" powershell -WindowStyle Hidden -Command "Start-Sleep -Seconds 3; Start-Process 'http://localhost:4321'"
-node server.js
+start "" powershell -WindowStyle Hidden -Command "Start-Sleep -Seconds 3; Start-Process '%PAGE%'"
+node %SCRIPT%
 pause
 exit /b
 
