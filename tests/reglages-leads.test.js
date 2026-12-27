@@ -6,7 +6,7 @@ import { identiteLigne, lireReglages, signature, validerReglages } from '../src/
 import { postToHtml } from '../infolettre.js'
 import { champsDuLead, lireConsentement, lireProvince, lireTypeRevenu } from '../leads.js'
 
-const R = { nom: 'Zoé Fictive', titre: 'Courtière', titreAnglais: 'Broker', firme: 'Firme Test', permis: 'ABC 123' }
+const R = { aPermis: true, nom: 'Zoé Fictive', titre: 'Courtière', titreAnglais: 'Broker', firme: 'Firme Test', permis: 'ABC 123' }
 
 test('réglages : utilisés dans tous les messages, dans les deux langues', () => {
   const m = (langue) => preparerMessage({ nom: 'Test Fictif', langue }, { type: 'suivi' }, R)
@@ -16,6 +16,17 @@ test('réglages : utilisés dans tous les messages, dans les deux langues', () =
   assert.match(m('anglais').texto, /— Zoé Fictive, Broker$/)
   assert.match(signature({ ...R, titreAnglais: '' }, 'en'), /Courtière/, 'sans titre anglais : le titre français')
   assert.equal(identiteLigne(R), 'Zoé Fictive, Courtière (Firme Test, ABC 123)')
+})
+
+test('réglages : sans permis, seul le nom paraît', () => {
+  for (const r of [lireReglages({}), lireReglages({ reglages: { ...R, aPermis: undefined } }), { ...R, aPermis: false }]) {
+    const m = ['francais', 'anglais'].map((langue) => preparerMessage({ nom: 'Test Fictif', langue }, { type: 'suivi' }, r))
+    const tout = [signature(r), signature(r, 'en'), identiteLigne(r), postToHtml({ titre: 'x' }, r), ...m.flatMap((x) => [x.courriel, x.texto])].join('\n')
+    for (const x of [r.titre, r.titreAnglais, r.firme, r.permis]) assert.ok(!tout.includes(x), x)
+    assert.match(identiteLigne(r), /pas de permis/)
+  }
+  assert.equal(validerReglages({ nom: 'Zoé' }).aPermis, false)
+  assert.equal(validerReglages({ ...R, aPermis: 'oui' }).aPermis, false)
 })
 
 test('réglages : plus aucune identité en dur hors des valeurs de départ', async () => {

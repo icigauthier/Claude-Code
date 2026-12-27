@@ -572,8 +572,8 @@ export default function App() {
           </div>
         </header>
 
-        {accordFirme === '' && (
-          <div className="banner banner--essai">🧪 <strong>Mode essai</strong> : clients fictifs seulement, jusqu’à l’accord de ta firme.</div>
+        {accordFirme !== null && (!accordFirme || !reglages.aPermis) && (
+          <div className="banner banner--essai">🧪 <strong>Mode essai</strong> : clients fictifs seulement, jusqu’à {reglages.aPermis ? '' : 'ton permis et '}l’accord de ta firme.</div>
         )}
         {error && <div className="banner banner--error">{error}</div>}
         {needMailAuth && (

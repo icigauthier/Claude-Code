@@ -276,7 +276,7 @@ export function preparerMessage(client, rappel, reglages = REGLAGES_DEPART) {
   return {
     sujet,
     courriel: `${salut}\n\n${corps}\n\n${fr ? 'Au plaisir,' : 'Best regards,'}\n${signature(reglages, l)}`,
-    texto: `${salut} ${corps}\n— ${reglages.nom}, ${titreEn(reglages, l)}`,
+    texto: `${salut} ${corps}\n— ${reglages.nom}${reglages.aPermis ? `, ${titreEn(reglages, l)}` : ''}`,
   }
 }
 

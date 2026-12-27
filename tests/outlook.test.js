@@ -215,7 +215,7 @@ test('import d’un lead : consentements séparés, fiche modifiée entre-temps 
 
 test('réglages : enregistrés, refusés si incomplets', async () => {
   assert.ok((await req('GET', '/api/state')).json.reglages.nom)
-  const r = { nom: 'Zoé Fictive', titre: 'Courtière', titreAnglais: '', firme: 'Firme & Test', permis: 'ABC 123' }
+  const r = { aPermis: true, nom: 'Zoé Fictive', titre: 'Courtière', titreAnglais: '', firme: 'Firme & Test', permis: 'ABC 123' }
   assert.equal((await req('PUT', '/api/reglages', { ...r, permis: '' })).code, 400)
   assert.deepEqual((await req('PUT', '/api/reglages', r)).json, r)
   assert.deepEqual((await req('GET', '/api/state')).json.reglages, r)

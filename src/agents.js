@@ -1,12 +1,12 @@
 // Agents du CRM : ils PRÉPARENT des brouillons, une personne approuve, et rien
 // ne part d'ici. Fonctions pures, partagées par le serveur et l'interface.
-import { INFOLETTRES, PUBLICATIONS } from './contenu.js'
+import { FIN_SANS_PERMIS, INFOLETTRES, PUBLICATIONS } from './contenu.js'
 import { masquerNumeros, plusJours, preparerMessage, rappelsClient, simplifier } from './parcours.js'
-import { REGLAGES_DEPART, identiteLigne } from './reglages.js'
+import { MENTION_SANS_PERMIS, REGLAGES_DEPART, identiteLigne } from './reglages.js'
 
 export const AGENTS = [
   { key: 'contenu', icon: '✍️', nom: 'Contenu', role: 'Deux publications et une infolettre par semaine' },
-  { key: 'relances', icon: '⏰', nom: 'Relances', role: 'Un message pour chaque relance due' },
+  { key: 'relances', icon: '⏰', nom: 'Relances', permis: true, role: 'Un message pour chaque relance due' },
   { key: 'conformite', icon: '🛡️', nom: 'Conformité', role: 'Vérifie chaque brouillon avant toi' },
   { key: 'appels', icon: '📞', nom: 'Appels', bientot: true, role: 'Transformera un appel en fiche' },
   { key: 'documents', icon: '📂', nom: 'Documents', bientot: true, role: 'Suivra ce qui manque au dossier' },
@@ -14,7 +14,9 @@ export const AGENTS = [
 export const TYPES = { courriel: 'Courriel', texto: 'Texto', publication: 'Publication', infolettre: 'Infolettre' }
 
 /* ---------- Agent Relances ---------- */
+// En pause sans permis : relancer un client pour un prêt demande un permis.
 function brouillonsRelances(clients, reglages, today) {
+  if (!reglages.aPermis) return []
   return clients.flatMap((c) =>
     rappelsClient(c, today).filter((r) => r.date <= today).map((r) => {
       const m = preparerMessage(c, r, reglages)
@@ -36,9 +38,10 @@ export function lundi(iso) {
 function brouillonsContenu(reglages, today) {
   const debut = lundi(today)
   const semaine = Math.round(Date.parse(debut + 'T00:00:00Z') / (7 * 864e5))
-  const fait = (type, [sujetId, titre, texte]) => ({
+  const fait = (type, [sujetId, titre, corps, invitation]) => ({
     agent: 'contenu', cle: `contenu|${debut}|${type}|${sujetId}`, type,
-    sujet: titre, texte: `${texte}\n\n${identiteLigne(reglages)}`,
+    sujet: titre,
+    texte: [corps, reglages.aPermis ? invitation : FIN_SANS_PERMIS, identiteLigne(reglages) + (reglages.aPermis ? '' : '.')].filter(Boolean).join('\n\n'),
   })
   return [0, 1]
     .map((i) => fait('publication', PUBLICATIONS[(semaine * 2 + i) % PUBLICATIONS.length]))
@@ -89,6 +92,9 @@ const empreinte = (b) => JSON.stringify([b.type, b.sujet, b.texte])
    « bloque » empêche l'approbation ; « attention » demande un coup d'œil.
    Aide automatique : ne remplace pas la conformité de la firme. */
 const PROMESSES = /garanti|guarantee|approbation (assuree|automatique|certaine)|(assured|automatic) approval|meilleurs? taux|plus bas taux|taux les? plus bas|(best|lowest) rates?|sans refus|jamais refuse|aucun refus|tout le monde est (approuve|accepte)|everyone is approved/
+// Sans permis : ne pas se présenter comme agent ni offrir ses services.
+const SE_PRESENTE = /\b(je suis|i am|i'm|ton|ta|votre|your|notre)\b[^.!?\n]{0,40}\b(agente?|courtiere?|conseillere?|specialiste|mortgage (agent|broker|specialist))\b[^.!?\n]{0,15}(hypothe|pret)|\b(je suis|i am|i'm) [^.!?\n]{0,15}(agente?|courtiere?)\s*$|your mortgage (agent|broker)|i am a mortgage/
+const OFFRE = /\b(ecris|ecrivez|appelle|appelez|contacte|contactez|texte|textez|reponds|repondez)[- ](moi|a ce courriel)|\b(je peux|je vais|on peut|on va)\b[^.!?\n]*\b(aider|regarder|comparer|trouver|financer|magasiner)|\bregarder? ca ensemble|\bm'appeler|\bmes (services|clients)\b|\b(call|text|contact|email) me\b/
 const NEGATION = /\b(pas|jamais|aucune?|not|never|no|cannot)\b[^.!?]*garanti|\b(pas|jamais|aucune?|not|never|no|cannot)\b[^.!?]*guarantee/
 export function verifier(b, { client, clients = [], reglages = REGLAGES_DEPART } = {}) {
   const out = []
@@ -104,9 +110,19 @@ export function verifier(b, { client, clients = [], reglages = REGLAGES_DEPART }
     bloque('Un numéro ressemble à un NAS, un compte ou une carte. Retire-le.')
   }
   if (/\[[^\]\n]{2,40}\]/.test(brut.replaceAll('[numéro masqué]', ''))) bloque('Il reste un champ entre crochets à remplir.')
-  const manque = [['nom', 'ton nom'], ['firme', 'ta firme'], ['permis', 'ton numéro de permis']]
+  const exiges = [['nom', 'ton nom'], ['firme', 'ta firme'], ['permis', 'ton numéro de permis']]
+  const manque = exiges.slice(0, reglages.aPermis ? 3 : 1)
     .filter(([k]) => !contient(reglages[k])).map(([, x]) => x)
   if (manque.length) bloque(`Il manque ${manque.join(', ')}.`)
+  if (!reglages.aPermis) {
+    if (b.clientId) bloque('Tu n’as pas encore ton permis : ne propose pas tes services à un client.')
+    else if (!contient(MENTION_SANS_PERMIS)) bloque('Il manque la mention que tu n’as pas de permis et que tu n’offres pas de services.')
+    const reste = phrases.filter((p) => !simplifier(MENTION_SANS_PERMIS).includes(p.trim())).map((p) => p.replaceAll('’', "'"))
+    if ([reglages.titre, reglages.permis, reglages.firme].some((x) => x && contient(x)) || reste.some((p) => SE_PRESENTE.test(p))) {
+      bloque('Tu te présentes comme agent, mais tu n’as pas encore ton permis. Retire le titre, la firme et le numéro.')
+    }
+    if (reste.some((p) => OFFRE.test(p))) bloque('On dirait une offre de services. Attends d’avoir ton permis.')
+  }
   if (phrases.some((p) => PROMESSES.test(p) && !NEGATION.test(p))) {
     bloque('On dirait une promesse de taux ou d’approbation. Reformule.')
   }

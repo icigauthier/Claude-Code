@@ -37,11 +37,12 @@ export default function Agents({ brouillons, clients, reglages, onPreparer, onCh
     <div className="agents">
       <div className="agents__equipe">
         {AGENTS.map((a) => (
-          <div key={a.key} className={`agent ${a.bientot ? 'agent--bientot' : ''}`}>
+          <div key={a.key} className={`agent ${a.bientot || (a.permis && !reglages.aPermis) ? 'agent--bientot' : ''}`}>
             <span className="agent__icone" aria-hidden="true">{a.icon}</span>
             <div>
               <strong>{a.nom}</strong>{a.bientot && <small className="agent__etat">Bientôt</small>}
-              <p>{a.role}</p>
+              {a.permis && !reglages.aPermis && <small className="agent__etat">En pause</small>}
+              <p>{a.permis && !reglages.aPermis ? 'Repart quand tu auras ton permis' : a.role}</p>
             </div>
           </div>
         ))}
@@ -178,8 +179,8 @@ function Brouillon({ b, client, clients, reglages, onChange, onUtilise, onOpenCl
         )}
         {b.statut === 'approuve' && !edition && (
           <>
-            <button type="button" className="btn btn--ghost" onClick={copier}>Copier</button>
-            <button type="button" className="btn btn--ghost" disabled={occupe} onClick={() => faire(() => onUtilise(b))}>
+            <button type="button" className="btn btn--ghost" disabled={bloque} onClick={copier}>Copier</button>
+            <button type="button" className="btn btn--ghost" disabled={occupe || bloque} onClick={() => faire(() => onUtilise(b))}>
               {b.clientId || b.type === 'infolettre' ? 'C’est envoyé' : 'C’est publié'}
             </button>
             {lien && !bloque && <a className="btn btn--primary" href={lien}>{b.type === 'texto' ? 'Ouvrir le texto' : 'Ouvrir le courriel'}</a>}

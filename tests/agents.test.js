@@ -11,17 +11,18 @@ import { plusJours } from '../src/parcours.js'
 import { REGLAGES_DEPART, identiteLigne } from '../src/reglages.js'
 
 const T = '2026-03-10'
-const pied = `\n\n${identiteLigne(REGLAGES_DEPART)}`
+const AVEC = { ...REGLAGES_DEPART, aPermis: true }
+const pied = `\n\n${identiteLigne(AVEC)}`
 const doc = (nom, recu = false) => ({ nom, demande: true, demandeLe: '2026-03-07', recu })
 const bruno = (x) => ({
   id: 'c1', nom: 'Bruno Fictif', courriel: 'b@example.com', telephone: '613-555-0102', province: 'Ontario',
   statut: 'documents', consentementContact: 'oui', documents: [doc('T4'), doc('Avis de cotisation')], ...x,
 })
 let n = 0
-const passer = (clients, brouillons = [], today = T, reglages) =>
+const passer = (clients, brouillons = [], today = T, reglages = AVEC) =>
   passerAgents({ clients, brouillons, reglages }, today, () => 'b' + ++n)
 const relances = (r) => r.liste.filter((b) => b.agent === 'relances')
-const bloque = (texte, ctx, b) => estBloque(verifier({ type: 'publication', sujet: '', texte: texte + pied, ...b }, ctx))
+const bloque = (texte, ctx, b) => estBloque(verifier({ type: 'publication', sujet: '', texte: texte + pied, ...b }, { reglages: AVEC, ...ctx }))
 
 test('agents : relances dues et contenu, sans doublon', () => {
   const r1 = passer([bruno()])
@@ -69,7 +70,7 @@ test('conformité : tout ce que les agents préparent passe', () => {
   const { liste } = passer(c)
   assert.equal(relances({ liste }).length, 6)
   for (const b of liste) {
-    assert.deepEqual(verifier(b, { client: c.find((x) => x.id === b.clientId), clients: c }), [], b.sujet || b.texte)
+    assert.deepEqual(verifier(b, { client: c.find((x) => x.id === b.clientId), clients: c, reglages: AVEC }), [], b.sujet || b.texte)
   }
   for (const [, titre, texte] of [...PUBLICATIONS, ...INFOLETTRES]) assert.equal(bloque(`${titre}\n${texte}`), false, titre)
 })
@@ -84,12 +85,33 @@ test('conformité : bloque les textes à risque', () => {
     assert.equal(bloque(x), false, x)
   }
   assert.equal(bloque('Merci à Bruno  Fictif !', { clients: [bruno()] }), true, 'nom de client en public')
-  assert.equal(estBloque(verifier({ type: 'publication', texte: 'Sans signature' })), true)
+  assert.equal(estBloque(verifier({ type: 'publication', texte: 'Sans signature' }, { reglages: AVEC })), true)
   assert.equal(estBloque(verifier({ type: 'publication', texte: '' })), true)
-  const perso = (client) => verifier({ type: 'courriel', clientId: 'c1', texte: 'Allo' + pied }, { client })
+  const perso = (client) => verifier({ type: 'courriel', clientId: 'c1', texte: 'Allo' + pied }, { client, reglages: AVEC })
   assert.equal(estBloque(perso(bruno({ consentementContact: 'non' }))), true)
   assert.equal(estBloque(perso(undefined)), true)
   assert.deepEqual(perso(bruno({ consentementContact: '', province: 'Québec', courriel: '' })).map((x) => x.niveau), ['attention', 'attention', 'attention'])
+})
+
+test('sans permis : contenu informatif, relances en pause', () => {
+  const SANS = REGLAGES_DEPART
+  const avant = passer([bruno()]).liste.map((b) => ({ ...b, statut: 'approuve', decideLe: T }))
+  const { liste } = passer([bruno()], avant, T, SANS)
+  assert.equal(liste.length, 3)
+  assert.ok(liste.every((b) => b.agent === 'contenu' && b.statut === 'a_approuver'), 'l’ancienne signature n’est plus approuvée')
+  // Tous les sujets, sur 12 semaines.
+  for (let i = 0; i < 12; i++) {
+    for (const b of passer([], [], plusJours(T, i * 7), SANS).liste) assert.deepEqual(verifier(b, { reglages: SANS }), [], b.sujet)
+  }
+  const mention = `\n\n${identiteLigne(SANS)}`
+  const non = (x, b) => estBloque(verifier({ type: 'publication', texte: x, ...b }, { reglages: SANS }))
+  for (const x of [
+    'Écris-moi', 'Réponds à ce courriel', 'On peut regarder ça ensemble', 'Je peux t’aider à acheter', 'Call me today', 'Contactez-moi',
+    'Je suis agent hypothécaire', 'Ton courtier hypothécaire à Ottawa', 'Your mortgage agent', SANS.permis, SANS.firme,
+  ]) assert.equal(non(x + mention), true, x)
+  for (const x of ['Parle à un courtier hypothécaire.', 'Parle à ton courtier immobilier.', 'Abonne-toi pour la suite']) assert.equal(non(x + mention), false, x)
+  assert.equal(non('Bonjour ' + SANS.nom), true, 'mention absente')
+  assert.equal(non('Allo' + mention, { type: 'courriel', clientId: 'c1' }), true)
 })
 
 test('liens : courriel et texto encodés', () => {
@@ -108,7 +130,7 @@ const req = async (method, url, body) => {
 before(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'crm-agents-'))
   await fs.writeFile(path.join(dir, 'crm.json'), JSON.stringify({
-    version: 2, clients: [bruno({ documents: [], prochainSuivi: '2026-01-05' })], partners: [{ id: 'p1', nom: 'Partenaire' }],
+    version: 2, reglages: AVEC, clients: [bruno({ documents: [], prochainSuivi: '2026-01-05' })], partners: [{ id: 'p1', nom: 'Partenaire' }],
   }))
   const env = { ...process.env, DATA_DIR: dir, PORT: '4396', NODE_ENV: 'development' }
   for (const k of ['MONGODB_URI', 'MS_CLIENT_ID', 'CRM_PASSWORD']) delete env[k]

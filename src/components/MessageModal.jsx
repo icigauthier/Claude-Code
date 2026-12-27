@@ -21,7 +21,7 @@ export default function MessageModal({ client, rappel, reglages, onClose, onDone
 
   const parCourriel = canal === 'courriel'
   const corps = parCourriel ? courriel : texto
-  const lien = lienEnvoi(client, canal, sujet, corps)
+  const lien = reglages.aPermis && lienEnvoi(client, canal, sujet, corps)
 
   async function copier() {
     try {
@@ -43,6 +43,9 @@ export default function MessageModal({ client, rappel, reglages, onClose, onDone
           <p className="prompt-text">
             {rappel.titre}. <strong>Rien n’est envoyé par le CRM</strong> : relis, ouvre, puis envoie toi-même.
           </p>
+          {!reglages.aPermis && (
+            <p className="avis">Essai seulement : l’envoi s’ouvrira quand tu auras noté ton permis dans Réglages.</p>
+          )}
           {client.province && client.province !== 'Ontario' && (
             <p className="avis">Propriété hors Ontario ({client.province}) : confirme que ton permis le couvre avant d’envoyer.</p>
           )}
@@ -67,11 +70,11 @@ export default function MessageModal({ client, rappel, reglages, onClose, onDone
               onChange={(e) => (parCourriel ? setCourriel : setTexto)(e.target.value)}
             />
           </label>
-          {!lien && (
+          {reglages.aPermis && !lien && (
             <p className="avis">Aucun {parCourriel ? 'courriel' : 'téléphone'} dans la fiche.</p>
           )}
           <footer className="sheet__foot">
-            <button type="button" className="btn btn--ghost" onClick={copier}>Copier</button>
+            <button type="button" className="btn btn--ghost" disabled={!reglages.aPermis} onClick={copier}>Copier</button>
             <span role="status">{info}</span>
             <div className="sheet__foot-right">
               <OutlookButton rappel={rappel} client={client} onSend={onOutlook} />

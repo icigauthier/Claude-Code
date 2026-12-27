@@ -53,6 +53,8 @@ débloquer « Copier » et « Ouvrir le courriel ».
 
 - **Contenu** : deux publications et une infolettre par semaine.
 - **Relances** : un message pour chaque relance due.
+- **Sans permis** (case dans Réglages) : aucun titre, firme ni numéro, contenu informatif
+  seulement, et Relances est en pause.
 - **Conformité** : bloque un NAS, un permis manquant, une promesse d'approbation ou un
   taux chiffré. C'est une aide automatique, pas un avis de conformité.
 

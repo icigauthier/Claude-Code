@@ -16,7 +16,7 @@ export default function TrialMode({ accordFirme, onChange }) {
     <section className="reglages__bloc" aria-label="Mode essai">
       <h3>Mode essai</h3>
       {accordFirme ? (
-        <p>Accord de la firme noté le {fmtDate(accordFirme)}. La bannière est retirée.</p>
+        <p>Accord de la firme noté le {fmtDate(accordFirme)}. La bannière disparaît quand ton permis est aussi noté.</p>
       ) : (
         <p className="aide">Une bannière rappelle de garder seulement des clients fictifs. Garde l’accord écrit de ta firme dans tes dossiers.</p>
       )}
