@@ -14,6 +14,10 @@ set "PAGE=http://localhost:4321"
 if /i "%~1"=="demo" set "SCRIPT=scripts\demo.mjs"
 if /i "%~1"=="demo" set "PAGE=http://localhost:4322"
 
+rem --- Ouvert depuis l'interieur du ZIP : Windows n'extrait que ce fichier-ci ---
+if not exist package.json goto danszip
+if not exist server.js goto danszip
+
 where node >nul 2>&1
 if errorlevel 1 goto sansnode
 
@@ -24,7 +28,7 @@ echo.
 echo   Installation des composants, une a deux minutes...
 echo.
 call npm install --include=dev
-if errorlevel 1 goto echec
+if not "%errorlevel%"=="0" goto echec
 copy /y package-lock.json node_modules\.crm-installe >nul
 
 :demarrer
@@ -38,6 +42,14 @@ start "" powershell -WindowStyle Hidden -Command "Start-Sleep -Seconds 3; Start-
 node %SCRIPT%
 pause
 exit /b
+
+:danszip
+echo.
+echo   Ce fichier a ete ouvert depuis l'interieur du ZIP.
+echo   Ferme cette fenetre, fais un clic droit sur le ZIP, puis "Extraire tout".
+echo   Ouvre ensuite CRM.cmd dans le dossier extrait.
+pause
+exit /b 1
 
 :sansnode
 echo.
