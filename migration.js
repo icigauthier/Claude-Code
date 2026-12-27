@@ -25,6 +25,26 @@ export function convertirClient(c) {
   return next
 }
 
+// Première version du CRM (type / contact / courriel) → champs actuels. Ce qui
+// n'a plus sa case est recopié dans les notes ; les anciens champs restent.
+const INDUSTRIES = {
+  'Notaire': 'notaire', 'Courtier immobilier': 'agent_immo', 'Assureur': 'assureur',
+}
+export function convertirPartenaire(p) {
+  if (p.industrie || !(p.type || p.contact || p.courriel)) return p
+  const infos = [
+    p.type && !INDUSTRIES[p.type] && `Type : ${p.type}`,
+    p.contact && `Contact : ${p.contact}`,
+    p.courriel && `Courriel : ${p.courriel}`,
+  ].filter(Boolean)
+  return {
+    ...p,
+    industrie: INDUSTRIES[p.type] || 'autre',
+    statut: p.statut || 'a_contacter',
+    notes: [...infos, p.notes].filter(Boolean).join('\n'),
+  }
+}
+
 async function migrer() {
   const data = await readData()
   if (data.version >= VERSION) return
@@ -38,6 +58,7 @@ async function migrer() {
     console.log(`  Sauvegarde vérifiée : ${cle} (${data.clients.length} clients, ${data.partners.length} partenaires)`)
   }
   data.clients = data.clients.map(convertirClient)
+  data.partners = data.partners.map(convertirPartenaire)
   data.version = VERSION
   await writeData(data)
 }

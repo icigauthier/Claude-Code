@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { convertirPartenaire } from '../migration.js'
 
 const PORT = 4397
 const URL = `http://localhost:${PORT}`
@@ -117,4 +118,13 @@ test('fichier abîmé : erreur, jamais écrasé', async () => {
   assert.equal((await req('GET', '/api/state')).code, 503)
   assert.equal((await req('POST', '/api/partners', { nom: 'X' })).code, 503)
   assert.equal(await fs.readFile(f, 'utf8'), '{abîmé')
+})
+
+test('partenaire de la première version : rien n’est perdu', () => {
+  const p = convertirPartenaire({ id: 'x', nom: 'P', type: 'Prêteur', contact: 'Léa Fictive', courriel: 'lea@example.com', notes: 'n' })
+  assert.equal(p.industrie, 'autre')
+  assert.equal(p.notes, 'Type : Prêteur\nContact : Léa Fictive\nCourriel : lea@example.com\nn')
+  assert.equal(convertirPartenaire({ type: 'Notaire' }).industrie, 'notaire')
+  const actuel = { id: 'y', nom: 'Q', industrie: 'comptable' }
+  assert.equal(convertirPartenaire(actuel), actuel)
 })

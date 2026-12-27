@@ -7,13 +7,14 @@ ordinateur** (privé, conforme à la Loi 25 / PIPEDA).
 
 ## ▶️ Démarrer le CRM
 
-**Double-clique sur `Demarrer-CRM.cmd`.**
+**Double-clique sur `CRM.cmd`.** La première fois, il installe ce qu'il faut
+(connexion Internet requise, une à deux minutes).
 
 - Une fenêtre noire s'ouvre (c'est le serveur — laisse-la ouverte).
 - Ton navigateur ouvre le CRM tout seul sur `http://localhost:4321`.
 - Pour arrêter : ferme la fenêtre noire.
 
-*(Astuce : clic droit sur `Demarrer-CRM.cmd` → « Envoyer vers » → « Bureau
+*(Astuce : clic droit sur `CRM.cmd` → « Envoyer vers » → « Bureau
 (créer un raccourci) » pour l'avoir sur ton bureau.)*
 
 ---

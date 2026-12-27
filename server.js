@@ -848,7 +848,17 @@ if (isProd) {
   app.use(vite.middlewares)
 }
 
-app.listen(PORT, () => {
+// Sur ton ordi (sans mot de passe) : accessible de cet ordi seulement, jamais
+// du réseau. En ligne, l'hébergeur doit pouvoir joindre le serveur.
+app.listen(PORT, isProd ? undefined : '127.0.0.1', (err) => {
+  if (err) {
+    console.error(
+      err.code === 'EADDRINUSE'
+        ? '\n  Le CRM est deja ouvert dans une autre fenetre. Ferme-la, puis recommence.\n'
+        : err.message,
+    )
+    process.exit(1)
+  }
   console.log(`\n  CRM iciGauthier en marche  →  http://localhost:${PORT}\n`)
 })
 
