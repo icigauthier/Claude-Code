@@ -146,10 +146,11 @@ const CLIENT_VIDE = {
   renouvellement: '', dateCloture: '', consentementNotes: '', consentementDate: '',
   meilleurMoment: '', consentementContact: '', consentementContactDate: '',
   dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
-  documents: [], conditions: [], notes: [], rappelsFaits: {},
+  documents: [], conditions: [], notes: [], rappelsFaits: {}, calcul: {},
 }
 // Champs gérés par le serveur : ignorés s'ils reviennent de l'interface.
 const CLIENT_INTERNES = ['id', 'cree', 'maj', 'etapes', 'ancienStatut', 'outlookRappels']
+const CALCUL = ['taux', 'amortissement', 'taxes', 'chauffage', 'condo', 'paiements', 'soldes']
 const EMPRUNTEUR = ['nom', 'typeEmploi', 'revenu']
 const refus = (message) => Object.assign(new Error(message), { status: 400 })
 
@@ -176,6 +177,10 @@ function lirePatch(body, existant = {}) {
     }
     if (Array.isArray(CLIENT_VIDE[k]) && !Array.isArray(v)) throw refus(`Format invalide : ${k}`)
     patch[k] = nettoyer(v, k)
+  }
+  if (patch.calcul !== undefined) {
+    patch.calcul = Object.fromEntries(CALCUL.map((k) => [k, String(patch.calcul?.[k] ?? '')]))
+    if (Object.values(patch.calcul).some((v) => !/^(\d{1,8}(\.\d{0,3})?)?$/.test(v))) throw refus('Calculs : chiffres seulement.')
   }
   if (patch.emprunteurs) {
     if (patch.emprunteurs.length > 2) throw refus('Deux emprunteurs au maximum.')

@@ -7,6 +7,7 @@ import { appliquerNote } from '../parcours.js'
 import { fmtDate, fmtMoney, todayISO } from '../format.js'
 import CallNote from './CallNote.jsx'
 import DocumentsList from './DocumentsList.jsx'
+import Ratios from './Ratios.jsx'
 
 const EMPTY = {
   nom: '', courriel: '', telephone: '', langue: 'francais', province: '', ville: '',
@@ -16,7 +17,7 @@ const EMPTY = {
   consentementNotes: '', consentementDate: '',
   meilleurMoment: '', consentementContact: '', consentementContactDate: '',
   dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
-  documents: [], conditions: [], notes: [],
+  documents: [], conditions: [], notes: [], calcul: {},
 }
 const EMPRUNTEUR = { nom: '', typeEmploi: '', revenu: '' }
 const nouvelId = (p) => p + Math.random().toString(36).slice(2, 10)
@@ -121,6 +122,7 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
           <div className="onglets">
             {[
               ['fiche', 'Fiche'],
+              ['calculs', 'Calculs'],
               ['notes', `Notes d’appel (${f.notes.length})`],
               ['documents', `Documents (${recus}/${f.documents.length})`],
             ].map(([k, l]) => (
@@ -242,6 +244,8 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
               <Consentement f={f} maj={maj} champ="consentementNotes" champDate="consentementDate" />
             </>
           )}
+
+          {onglet === 'calculs' && <Ratios f={f} maj={maj} Montant={Montant} />}
 
           {onglet === 'notes' && (
             <>

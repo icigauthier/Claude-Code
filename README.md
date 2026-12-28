@@ -45,6 +45,12 @@ ordinateur** (privé, conforme à la Loi 25 / PIPEDA).
     calendrier Outlook** et les rencontres que tu crées vont **directement dans
     Outlook**.
 
+## Les ratios (onglet « Calculs » d'une fiche)
+
+ABD, ATD, paiement, prix maximal et scénarios pour l'achat d'une résidence à habiter. Un chiffre
+manquant est listé « à demander », jamais supposé. C'est une estimation, pas une approbation. Les
+règles (SCHL, BSIF) et leur date de vérification sont dans `src/ratios.js`, objet `REGLES`.
+
 ## ✦ Les agents
 
 Les agents préparent des brouillons quand tu ouvres la page **Agents**. Tu choisis

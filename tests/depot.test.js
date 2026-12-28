@@ -70,3 +70,12 @@ test('dépôt : le jeton n’ouvre rien d’autre, et les mauvais jetons sont bl
   for (let i = 0; i < 10; i++) assert.equal((await appel('POST', '/api/depot/appels', { jeton: 'mauvais', body: REPONSE })).code, 401)
   assert.equal((await appel('POST', '/api/depot/appels', { jeton: 'mauvais', body: REPONSE })).code, 429)
 })
+
+test('calculs : chiffres seulement, champs fermés, fiche intacte', async () => {
+  const patch = (calcul) => appel('PATCH', '/api/clients/c1', { session: true, body: { calcul } })
+  const { code, json } = await patch({ taux: '4.5', soldes: '0', nas: '1' })
+  assert.equal(code, 200)
+  assert.deepEqual([json.nom, json.calcul.taux, json.calcul.soldes, json.calcul.taxes, json.calcul.nas], ['Lia Fictive', '4.5', '0', '', undefined])
+  assert.equal((await patch({ taux: 'abc' })).code, 400)
+  assert.equal((await patch({ taxes: '123456789' })).code, 400)
+})

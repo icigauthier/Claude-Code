@@ -2717,3 +2717,15 @@ button.ol-link { background: none; border: 0; padding: 0; font: inherit; cursor:
 .appels .brouillon__tete { justify-content: space-between; }
 .appels .avis ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
 .depot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.8rem; }
+.ratios { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.8rem; }
+.ratio { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 12px; }
+.ratio strong { font-size: 1.4rem; }
+.ratio small { color: var(--ink-2); }
+.ratio--ok { border-color: var(--green); }
+.ratio--non { border-color: #d9674e; }
+.ratio--non strong { color: #ee9a86; }
+.tableau { overflow-x: auto; }
+.tableau table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.tableau th, .tableau td { padding: 0.55rem 0.6rem; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tableau th:first-child, .tableau td:first-child { text-align: left; }
+.tableau th { color: var(--ink-2); font-weight: 500; }
