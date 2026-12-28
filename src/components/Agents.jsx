@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AGENTS, TYPES, estBloque, lienEnvoi, peutEnvoyer, verifier } from '../agents.js'
 import { PARTNER_INDUSTRY_MAP } from '../constants.js'
-import { fmtDate } from '../format.js'
+import { partagesADemander } from '../courtier.js'
+import { fmtDate, todayISO } from '../format.js'
 import Appels from './Appels.jsx'
 
 const ONGLETS = [
@@ -35,6 +36,7 @@ export default function Agents({ brouillons, clients, partners, reglages, onPrep
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const aDemander = partagesADemander(clients, partners, todayISO())
   const visibles = brouillons.filter((b) => dansOnglet(b, onglet))
   return (
     <div className="agents">
@@ -76,6 +78,15 @@ export default function Agents({ brouillons, clients, partners, reglages, onPrep
             </div>
           ))}
         </section>
+      )}
+
+      {!appel && aDemander.length > 0 && (
+        <p className="aide">
+          🏡 Demande à ces clients si tu peux tenir leur courtier au courant, puis note la réponse dans leur fiche :{' '}
+          {aDemander.map((c, i) => (
+            <span key={c.id}>{i > 0 && ', '}<button type="button" className="ref-link" onClick={() => onOpenClient(c)}>{c.nom || 'Sans nom'}</button></span>
+          ))}
+        </p>
       )}
 
       <div className="agents__barre">
@@ -120,7 +131,7 @@ function Brouillon({ b, client, partenaire, reglages, onChange, onUtilise, onOpe
   const ouvert = peutEnvoyer(b, reglages)
   const bloque = estBloque(constats)
   const fini = b.statut === 'refuse' || b.statut === 'utilise'
-  const lien = b.statut === 'approuve' && ouvert ? lienEnvoi(client || partenaire, b.type, b.sujet, b.texte) : ''
+  const lien = b.statut === 'approuve' && ouvert ? lienEnvoi(b.partnerId ? partenaire : client, b.type, b.sujet, b.texte) : ''
   const texteCopie = b.type === 'courriel' ? `${b.sujet}\n\n${b.texte}` : b.texte
 
   async function faire(fn) {

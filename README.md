@@ -56,6 +56,12 @@ règles (SCHL, BSIF) et leur date de vérification sont dans `src/ratios.js`, ob
 Brouillon gratuit, écrit par `src/notePreteur.js` à partir de la fiche et des calculs. Ce qui manque est
 « à demander ». Tu le relis et le copies toi-même : rien n'est envoyé.
 
+## Nouvelles au courtier immobilier (agent Courtiers)
+
+Quand l'étape d'un dossier référé change, l'agent prépare un court message pour le partenaire de type
+« Agent immobilier ». L'étape seulement, jamais un chiffre, et seulement si le client a dit oui dans sa
+fiche. Le consentement vaut pour ce partenaire : s'il change, il faut le redemander.
+
 ## Un appel remplit tout
 
 Une fiche d'appel remplit aussi les calculs, la source, le partenaire, la fin de terme et les conditions.

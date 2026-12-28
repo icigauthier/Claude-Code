@@ -146,6 +146,7 @@ const CLIENT_VIDE = {
   prixVise: '', miseDeFonds: '', miseProvenance: '',
   emprunteurs: [], dettes: '', source: '', source_partner_id: '',
   renouvellement: '', dateCloture: '', consentementNotes: '', consentementDate: '',
+  consentementPartenaire: '', consentementPartenaireDate: '', consentementPartenairePour: '',
   meilleurMoment: '', consentementContact: '', consentementContactDate: '',
   dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
   documents: [], conditions: [], notes: [], rappelsFaits: {}, calcul: {}, notePreteur: '',

@@ -2,11 +2,13 @@
 // ne part d'ici. Fonctions pures, partagées par le serveur et l'interface.
 import { masquerNumeros, plusJours, preparerMessage, rappelsClient, simplifier } from './parcours.js'
 import { messageReferent } from './referents.js'
+import { nouvellesCourtier, reponsePartage } from './courtier.js'
 import { REGLAGES_DEPART, signature } from './reglages.js'
 
 export const AGENTS = [
   { key: 'relances', icon: '⏰', nom: 'Relances', role: 'Un message pour chaque relance due' },
   { key: 'referents', icon: '🤝', nom: 'Référents', role: 'Un message pour chaque partenaire à contacter' },
+  { key: 'courtier', icon: '🏡', nom: 'Courtiers', role: 'Donne des nouvelles au courtier qui a référé un client' },
   { key: 'conformite', icon: '🛡️', nom: 'Conformité', role: 'Vérifie chaque brouillon avant toi' },
   { key: 'appels', icon: '📞', nom: 'Appels', role: 'Transforme tes notes d’appel en fiche' },
   { key: 'documents', icon: '📂', nom: 'Documents', bientot: true, role: 'Suivra ce qui manque au dossier' },
@@ -59,6 +61,20 @@ function brouillonsReferents(partners, brouillons, reglages, today) {
   })
 }
 
+/* ---------- Agent Courtiers ---------- */
+function brouillonsCourtier(clients, partners, reglages, today) {
+  return nouvellesCourtier(clients, partners, today).map(({ client: c, partenaire: p, ...m }) => {
+    const type = p.courriel || !p.telephone ? 'courriel' : 'texto'
+    return {
+      agent: 'courtier', cle: `courtier|${c.id}|${p.id}|${c.statut}`, type, clientId: c.id, partnerId: p.id,
+      sujet: type === 'courriel' ? m.sujet : '',
+      texte: type === 'courriel'
+        ? `${m.salut}\n\n${m.corps}\n\n${m.fin}\n${signature(reglages, m.langue)}`
+        : `${m.salut.replace(',', m.langue === 'en' ? '!' : ' !')} ${m.corps.replace(/\n+/g, ' ')}\n— ${signature(reglages, m.langue).replace(/\n/g, ', ')}`,
+    }
+  })
+}
+
 /* ---------- Passage des agents ----------
    Renvoie la nouvelle liste. Une même relance n'est jamais préparée deux fois,
    même refusée. Si le dossier a changé depuis (document reçu, date déplacée),
@@ -66,7 +82,8 @@ function brouillonsReferents(partners, brouillons, reglages, today) {
 const GARDER_JOURS = 180
 export function passerAgents({ clients = [], partners = [], brouillons = [], reglages = REGLAGES_DEPART }, today, nouvelId) {
   const prepares = new Map(
-    [...brouillonsRelances(clients, reglages, today), ...brouillonsReferents(partners, brouillons, reglages, today)]
+    [...brouillonsRelances(clients, reglages, today), ...brouillonsReferents(partners, brouillons, reglages, today),
+      ...brouillonsCourtier(clients, partners, reglages, today)]
       .map((b) => [b.cle, b]),
   )
   const idsClients = new Set(clients.map((c) => c.id))
@@ -111,8 +128,10 @@ const SE_PRESENTE = /\b(je suis|i am|i'm|ton|ta|votre|your|notre)\b[^.!?\n]{0,40
 const DIT_SANS_PERMIS = /pas encore mon permis|don't have my licen[cs]e yet/
 const DEMANDE_CLIENTS = /\b(refere|envoie|recommande|presente)[a-z-]*\b[^.!?\n]*\bclient|\bvos clients\b|\btes clients\b|\breferences?\b|\b(refer|send)\b[^.!?\n]*\b(clients?|me)\b|\breferrals?\b|\byour clients\b/
 const NEGATION = /\b(pas|jamais|aucune?|not|never|no|cannot)\b[^.!?]*garanti|\b(pas|jamais|aucune?|not|never|no|cannot)\b[^.!?]*guarantee/
-// Sans permis, écrire à un client reste fermé ; se présenter à un référent est permis.
-export const peutEnvoyer = (b, reglages) => reglages.aPermis || !!b.partnerId
+// Détails d'un client qu'un courtier immobilier n'a pas à recevoir.
+const FINANCES = /\$|\d\s*%|\b(revenus?|salaires?|dettes?|credit|mise de fonds|ratios?|abd|atd|taux|incomes?|salary|debts?|down payment|gds|tds|rates?|dollars?)\b|\b\d{1,3}[ ,]\d{3}\b(?![ -]?\d)|\b\d{5,8}\b/
+// Sans permis, écrire au sujet d'un client reste fermé ; se présenter à un référent est permis.
+export const peutEnvoyer = (b, reglages) => reglages.aPermis || (!!b.partnerId && b.agent !== 'courtier')
 
 export function verifier(b, { client, partenaire, reglages = REGLAGES_DEPART } = {}) {
   const out = []
@@ -153,7 +172,11 @@ export function verifier(b, { client, partenaire, reglages = REGLAGES_DEPART } =
         attention(b.type === 'texto' ? 'Aucun téléphone dans la fiche.' : 'Aucun courriel dans la fiche : utilise « Copier ».')
       }
     }
-    if (!reglages.aPermis) {
+    if (b.agent === 'courtier') {
+      if (!client) bloque('Ce client n’existe plus.')
+      else if (client.source_partner_id !== b.partnerId || reponsePartage(client) !== 'oui') bloque('Ce client n’a pas accepté que tu donnes des nouvelles à ce courtier.')
+      if (FINANCES.test(reglages.permis ? t.replaceAll(simplifier(reglages.permis), '') : t)) bloque('Un détail financier du client apparaît. Le courtier reçoit seulement l’étape du dossier.')
+    } else if (!reglages.aPermis) {
       const u = t.replaceAll('’', "'")
       if (!DIT_SANS_PERMIS.test(u)) bloque('Dis clairement que tu n’as pas encore ton permis (« je n’ai pas encore mon permis »).')
       if (DEMANDE_CLIENTS.test(u)) bloque('Tu sembles demander des clients. Attends d’avoir ton permis.')

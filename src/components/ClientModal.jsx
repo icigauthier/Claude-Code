@@ -3,6 +3,7 @@ import {
   STAGES, STAGE_MAP, PROJETS, ECHEANCIERS, SOURCES, PROVINCES, TYPES_EMPLOI, PROVENANCES,
   PARTNER_LANGUES, RAISONS_PERDU,
 } from '../constants.js'
+import { reponsePartage } from '../courtier.js'
 import { appliquerNote } from '../parcours.js'
 import { fmtDate, fmtMoney, todayISO } from '../format.js'
 import CallNote from './CallNote.jsx'
@@ -16,6 +17,7 @@ const EMPTY = {
   prixVise: '', miseDeFonds: '', miseProvenance: '', emprunteurs: [], dettes: '',
   source: '', source_partner_id: '', renouvellement: '', dateCloture: '',
   consentementNotes: '', consentementDate: '',
+  consentementPartenaire: '', consentementPartenaireDate: '', consentementPartenairePour: '',
   meilleurMoment: '', consentementContact: '', consentementContactDate: '',
   dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
   documents: [], conditions: [], notes: [], calcul: {}, notePreteur: '',
@@ -109,6 +111,7 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
     }
   }
 
+  const courtier = (partners || []).find((p) => p.id === f.source_partner_id && p.industrie === 'agent_immo')
   const recus = f.documents.filter((d) => d.recu).length
 
   return (
@@ -242,6 +245,17 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
 
               <h3 className="section-fiche">Consentement à être contacté</h3>
               <Consentement f={f} maj={maj} champ="consentementContact" champDate="consentementContactDate" />
+              {courtier && (
+                <>
+                  <h3 className="section-fiche">Consentement à tenir {courtier.nom || 'son courtier'} au courant</h3>
+                  <p className="aide">Demande au client : « Puis-je dire à ton courtier où en est ton dossier ? » Aucun chiffre n’est partagé.</p>
+                  <Consentement
+                    f={{ ...f, consentementPartenaire: reponsePartage(f), consentementPartenaireDate: reponsePartage(f) ? f.consentementPartenaireDate : '' }}
+                    maj={(x) => maj({ ...x, consentementPartenairePour: f.source_partner_id })}
+                    champ="consentementPartenaire" champDate="consentementPartenaireDate"
+                  />
+                </>
+              )}
               <h3 className="section-fiche">Consentement aux notes d’appel</h3>
               <Consentement f={f} maj={maj} champ="consentementNotes" champDate="consentementDate" />
             </>

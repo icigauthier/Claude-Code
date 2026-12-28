@@ -314,7 +314,9 @@ export default function App() {
     await majBrouillon(b, { statut: 'utilise' })
     // Référent contacté : note au dossier et prochaine relance, comme « Contact fait ».
     const partenaire = partners.find((p) => p.id === b.partnerId)
-    if (partenaire) await logContact(partenaire, { note: 'Message envoyé (agent Référents)', delayDays: partenaire.statut === 'gagne' ? 90 : 30 })
+    // Nouvelle d'un dossier : jamais le nom du client dans la fiche du partenaire, et rien en mode essai.
+    const courtier = b.agent === 'courtier'
+    if (partenaire && !(courtier && !reglages.aPermis)) await logContact(partenaire, { note: courtier ? 'Nouvelles d’un dossier envoyées (agent Courtiers)' : 'Message envoyé (agent Référents)', delayDays: partenaire.statut === 'gagne' ? 90 : 30 })
     if (b.rappelCle) await rappelFait({ id: `${b.clientId}|${b.rappelCle}`, clientId: b.clientId, cle: b.rappelCle })
   }
   async function enregistrerAppel(x) {
