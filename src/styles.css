@@ -2729,3 +2729,4 @@ button.ol-link { background: none; border: 0; padding: 0; font: inherit; cursor:
 .tableau th, .tableau td { padding: 0.55rem 0.6rem; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tableau th:first-child, .tableau td:first-child { text-align: left; }
 .tableau th { color: var(--ink-2); font-weight: 500; }
+.sous-titre { margin: 0; font-size: 0.95rem; }

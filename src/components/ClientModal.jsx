@@ -213,6 +213,18 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
                 </Field>
               </div>
 
+              {courtier && (
+                <>
+                  <h4 className="sous-titre">Consentement à tenir {courtier.nom || 'son courtier'} au courant</h4>
+                  <p className="aide">Demande au client : « Puis-je dire à ton courtier où en est ton dossier ? » Aucun chiffre n’est partagé.</p>
+                  <Consentement
+                    f={{ ...f, consentementPartenaire: reponsePartage(f), consentementPartenaireDate: reponsePartage(f) ? f.consentementPartenaireDate : '' }}
+                    maj={(x) => maj({ ...x, consentementPartenairePour: f.source_partner_id })}
+                    champ="consentementPartenaire" champDate="consentementPartenaireDate"
+                  />
+                </>
+              )}
+
               <h3 className="section-fiche">Suivi et dates</h3>
               <div className="grid2">
                 <Field label="Prochaine action"><input value={f.prochaineAction} onChange={set('prochaineAction')} /></Field>
@@ -245,17 +257,6 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
 
               <h3 className="section-fiche">Consentement à être contacté</h3>
               <Consentement f={f} maj={maj} champ="consentementContact" champDate="consentementContactDate" />
-              {courtier && (
-                <>
-                  <h3 className="section-fiche">Consentement à tenir {courtier.nom || 'son courtier'} au courant</h3>
-                  <p className="aide">Demande au client : « Puis-je dire à ton courtier où en est ton dossier ? » Aucun chiffre n’est partagé.</p>
-                  <Consentement
-                    f={{ ...f, consentementPartenaire: reponsePartage(f), consentementPartenaireDate: reponsePartage(f) ? f.consentementPartenaireDate : '' }}
-                    maj={(x) => maj({ ...x, consentementPartenairePour: f.source_partner_id })}
-                    champ="consentementPartenaire" champDate="consentementPartenaireDate"
-                  />
-                </>
-              )}
               <h3 className="section-fiche">Consentement aux notes d’appel</h3>
               <Consentement f={f} maj={maj} champ="consentementNotes" champDate="consentementDate" />
             </>
