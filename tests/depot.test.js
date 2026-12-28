@@ -79,3 +79,10 @@ test('calculs : chiffres seulement, champs fermés, fiche intacte', async () => 
   assert.equal((await patch({ taux: 'abc' })).code, 400)
   assert.equal((await patch({ taxes: '123456789' })).code, 400)
 })
+
+test('note au prêteur : gardée dans la fiche, numéros masqués', async () => {
+  const { code, json } = await appel('PATCH', '/api/clients/c1', { session: true, body: { notePreteur: 'Prix : 480 000 $\nNAS 123 456 789' } })
+  assert.equal(code, 200)
+  assert.match(json.notePreteur, /480 000 \$/)
+  assert.ok(!json.notePreteur.includes('456'))
+})

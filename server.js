@@ -146,7 +146,7 @@ const CLIENT_VIDE = {
   renouvellement: '', dateCloture: '', consentementNotes: '', consentementDate: '',
   meilleurMoment: '', consentementContact: '', consentementContactDate: '',
   dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
-  documents: [], conditions: [], notes: [], rappelsFaits: {}, calcul: {},
+  documents: [], conditions: [], notes: [], rappelsFaits: {}, calcul: {}, notePreteur: '',
 }
 // Champs gérés par le serveur : ignorés s'ils reviennent de l'interface.
 const CLIENT_INTERNES = ['id', 'cree', 'maj', 'etapes', 'ancienStatut', 'outlookRappels']
@@ -182,6 +182,7 @@ function lirePatch(body, existant = {}) {
     patch.calcul = Object.fromEntries(CALCUL.map((k) => [k, String(patch.calcul?.[k] ?? '')]))
     if (Object.values(patch.calcul).some((v) => !/^(\d{1,8}(\.\d{0,3})?)?$/.test(v))) throw refus('Calculs : chiffres seulement.')
   }
+  if (patch.notePreteur !== undefined) patch.notePreteur = String(patch.notePreteur ?? '').slice(0, 10000)
   if (patch.emprunteurs) {
     if (patch.emprunteurs.length > 2) throw refus('Deux emprunteurs au maximum.')
     patch.emprunteurs = patch.emprunteurs.map((e) =>

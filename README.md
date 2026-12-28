@@ -51,6 +51,11 @@ ABD, ATD, paiement, prix maximal et scénarios pour l'achat d'une résidence à 
 manquant est listé « à demander », jamais supposé. C'est une estimation, pas une approbation. Les
 règles (SCHL, BSIF) et leur date de vérification sont dans `src/ratios.js`, objet `REGLES`.
 
+## La note au prêteur (onglet du même nom)
+
+Brouillon gratuit, écrit par `src/notePreteur.js` à partir de la fiche et des calculs. Ce qui manque est
+« à demander ». Tu le relis et le copies toi-même : rien n'est envoyé.
+
 ## ✦ Les agents
 
 Les agents préparent des brouillons quand tu ouvres la page **Agents**. Tu choisis

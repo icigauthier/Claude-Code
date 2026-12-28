@@ -7,6 +7,7 @@ import { appliquerNote } from '../parcours.js'
 import { fmtDate, fmtMoney, todayISO } from '../format.js'
 import CallNote from './CallNote.jsx'
 import DocumentsList from './DocumentsList.jsx'
+import NotePreteur from './NotePreteur.jsx'
 import Ratios from './Ratios.jsx'
 
 const EMPTY = {
@@ -17,7 +18,7 @@ const EMPTY = {
   consentementNotes: '', consentementDate: '',
   meilleurMoment: '', consentementContact: '', consentementContactDate: '',
   dossierFinmo: '', prochaineAction: '', prochainSuivi: '',
-  documents: [], conditions: [], notes: [], calcul: {},
+  documents: [], conditions: [], notes: [], calcul: {}, notePreteur: '',
 }
 const EMPRUNTEUR = { nom: '', typeEmploi: '', revenu: '' }
 const nouvelId = (p) => p + Math.random().toString(36).slice(2, 10)
@@ -125,6 +126,7 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
               ['calculs', 'Calculs'],
               ['notes', `Notes d’appel (${f.notes.length})`],
               ['documents', `Documents (${recus}/${f.documents.length})`],
+              ['preteur', 'Note au prêteur'],
             ].map(([k, l]) => (
               <button key={k} type="button" className={onglet === k ? 'is-active' : ''} onClick={() => setOnglet(k)}>{l}</button>
             ))}
@@ -275,6 +277,8 @@ export default function ClientModal({ client, partners, onClose, onSave, onCallN
           )}
 
           {onglet === 'documents' && <DocumentsList client={f} onChange={(documents) => maj({ documents })} />}
+
+          {onglet === 'preteur' && <NotePreteur f={f} maj={maj} />}
 
           {err && <p className="avis" role="alert">{err}</p>}
           <footer className="sheet__foot">
