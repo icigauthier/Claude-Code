@@ -2716,3 +2716,4 @@ button.ol-link { background: none; border: 0; padding: 0; font: inherit; cursor:
 .agent__action { margin-top: 0.6rem; padding: 0.4rem 0.8rem; font-size: 0.85rem; }
 .appels .brouillon__tete { justify-content: space-between; }
 .appels .avis ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.depot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.8rem; }

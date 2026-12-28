@@ -15,7 +15,7 @@ import {
 import { lireReglages, signature, validerReglages } from './src/reglages.js'
 import { postToHtml } from './infolettre.js'
 import { champsDuLead } from './leads.js'
-import { MAX_PAR_JOUR, MAX_TEXTE, iaPrete, lireAppel } from './appels.js'
+import { MAX_PAR_JOUR, MAX_TEXTE, iaPrete, lireAppel, normaliser } from './appels.js'
 import { estBloque, passerAgents, verifier } from './src/agents.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -67,7 +67,7 @@ async function modifier(fn) {
   })
 }
 app.use(
-  ['clients', 'partners', 'events', 'todos', 'finances', 'subscribers', 'reglages', 'agents', 'accord-firme'].map((x) => '/api/' + x),
+  ['clients', 'partners', 'events', 'todos', 'finances', 'subscribers', 'reglages', 'agents', 'accord-firme', 'depot'].map((x) => '/api/' + x),
   (req, res, next) => {
     // Les relances parlent à Outlook : elles prennent le verrou elles-mêmes.
     if (req.method === 'GET' || /\/rappels\b/.test(req.path)) return next()
@@ -319,9 +319,29 @@ app.post('/api/appels/lire', routeClient(async (req, res) => {
   res.json(await lireAppel(texte, { today, aPermis }))
 }))
 
+// Claude Code dépose ici une fiche déjà lue. Elle attend ta vérification :
+// aucun client n'est créé ni modifié, et la réponse ne révèle rien du CRM.
+const MAX_PROPOSITIONS = 20
+app.post('/api/depot/appels', routeClient(async (req, res) => {
+  const p = normaliser(req.body || {}, aujourdhui())
+  if (!p.fiche.nom || !p.note.resume) throw refus('Il faut au moins un nom et un résumé.')
+  const data = await readData()
+  const liste = data.propositions || []
+  if (liste.length >= MAX_PROPOSITIONS) throw refus('Trop de fiches attendent déjà une vérification.')
+  data.propositions = [...liste, { id: newId('pr_'), recu: aujourdhui(), ...p }]
+  await writeData(data)
+  res.status(201).json({ ok: true })
+}))
+app.delete('/api/agents/propositions/:id', routeClient(async (req, res) => {
+  const data = await readData()
+  data.propositions = (data.propositions || []).filter((p) => p.id !== req.params.id)
+  await writeData(data)
+  res.json({ propositions: data.propositions })
+}))
+
 // Fiche vérifiée par la personne : client + note + courriel de suivi, en une seule écriture.
 app.post('/api/agents/appels', routeClient(async (req, res) => {
-  const { clientId, fiche, note, suivi } = req.body || {}
+  const { clientId, fiche, note, suivi, propositionId } = req.body || {}
   const n = nettoyer(note || {})
   if (!estDate(n.date)) throw refus('Date de l’appel manquante ou invalide.')
   if (n.relance && !estDate(n.relance)) throw refus('Date de relance invalide.')
@@ -331,6 +351,8 @@ app.post('/api/agents/appels', routeClient(async (req, res) => {
   const data = await readData()
   const i = clientId ? data.clients.findIndex((c) => c.id === clientId) : -1
   if (clientId && i === -1) throw refus('Ce client n’existe plus.')
+  // Déjà enregistrée (double clic, autre onglet) : pas de doublon.
+  if (propositionId && !(data.propositions || []).some((p) => p.id === propositionId)) throw refus('Cette fiche a déjà été traitée. Recharge la page.')
   const avant = i === -1 ? { id: newId('cl_'), ...CLIENT_VIDE, cree: new Date().toISOString() } : data.clients[i]
 
   // Un champ vide ne remplace jamais ce qui est déjà dans la fiche.
@@ -361,8 +383,9 @@ app.post('/api/agents/appels', routeClient(async (req, res) => {
       modifie: false, statut: 'a_approuver', cree: aujourdhui(), decideLe: '',
     }, ...(data.brouillons || [])]
   }
+  if (propositionId) data.propositions = data.propositions.filter((p) => p.id !== propositionId)
   await writeData(data)
-  res.status(201).json({ client: data.clients.find((c) => c.id === client.id), brouillons: data.brouillons || [] })
+  res.status(201).json({ client: data.clients.find((c) => c.id === client.id), brouillons: data.brouillons || [], propositions: data.propositions || [] })
   viderRetraits()
 }))
 

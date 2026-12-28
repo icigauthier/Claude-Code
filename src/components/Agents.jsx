@@ -12,7 +12,7 @@ const ONGLETS = [
 const dansOnglet = (b, o) => (o === 'historique' ? b.statut === 'refuse' || b.statut === 'utilise' : b.statut === o)
 
 // Les agents préparent, tu décides. Rien n'est envoyé par le CRM.
-export default function Agents({ brouillons, clients, partners, reglages, onPreparer, onChange, onUtilise, onOpenClient, onOpenPartner, iaPrete, essai, onLireAppel, onEnregistrerAppel }) {
+export default function Agents({ brouillons, clients, partners, reglages, onPreparer, onChange, onUtilise, onOpenClient, onOpenPartner, iaPrete, essai, onLireAppel, onEnregistrerAppel, propositions, onJeter }) {
   const [appel, setAppel] = useState(false)
   const [onglet, setOnglet] = useState('a_approuver')
   const [enCours, setEnCours] = useState(true)
@@ -55,6 +55,7 @@ export default function Agents({ brouillons, clients, partners, reglages, onPrep
 
       {appel && (
         <Appels
+          proposition={appel.id ? appel : null} onJeter={onJeter}
           iaPrete={iaPrete} essai={essai} clients={clients}
           onLire={onLireAppel}
           onEnregistrer={async (x) => {
@@ -63,6 +64,18 @@ export default function Agents({ brouillons, clients, partners, reglages, onPrep
           }}
           onClose={() => setAppel(false)}
         />
+      )}
+
+      {!appel && propositions.length > 0 && (
+        <section className="brouillon" aria-label="Fiches à vérifier">
+          <h3>📥 Fiches d’appel à vérifier ({propositions.length})</h3>
+          {propositions.map((p) => (
+            <div key={p.id} className="depot">
+              <span><strong>{p.fiche.nom}</strong> <small>{[p.fiche.projet, `reçue le ${fmtDate(p.recu)}`].filter(Boolean).join(' · ')}</small></span>
+              <button type="button" className="btn btn--primary" onClick={() => setAppel(p)}>Vérifier</button>
+            </div>
+          ))}
+        </section>
       )}
 
       <div className="agents__barre">

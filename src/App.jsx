@@ -68,6 +68,7 @@ export default function App() {
   const [reglages, setReglages] = useState(REGLAGES_DEPART)
   const [brouillons, setBrouillons] = useState([])
   const [accordFirme, setAccordFirme] = useState(null) // null = pas encore lu
+  const [propositions, setPropositions] = useState([])
   const [iaPrete, setIaPrete] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -99,6 +100,7 @@ export default function App() {
       setBrouillons(data.brouillons || [])
       setAccordFirme(data.accordFirme || '')
       setIaPrete(!!data.iaPrete)
+      setPropositions(data.propositions || [])
     } catch {
       setError('Impossible de charger les données. Le serveur est-il démarré ?')
     } finally {
@@ -319,6 +321,7 @@ export default function App() {
     const avant = clients.find((c) => c.id === x.clientId)
     const r = await api.enregistrerAppel(x)
     setBrouillons(r.brouillons)
+    setPropositions(r.propositions)
     clientEnregistre(r.client, avant)
     setToast(`Fiche de ${r.client.nom} enregistrée`)
   }
@@ -517,7 +520,7 @@ export default function App() {
   const jour = todayISO()
   const rappels = useMemo(() => tousLesRappels(clients, jour), [clients, jour])
 
-  const aApprouver = brouillons.filter((b) => b.statut === 'a_approuver').length
+  const aApprouver = brouillons.filter((b) => b.statut === 'a_approuver').length + propositions.length
 
   const showSearch = view === 'pipeline' || view === 'contacts'
   const title = NAV.find((n) => n.key === view)?.label
@@ -664,6 +667,8 @@ export default function App() {
               essai={!accordFirme || !reglages.aPermis}
               onLireAppel={api.lireAppel}
               onEnregistrerAppel={enregistrerAppel}
+              propositions={propositions}
+              onJeter={async (id) => setPropositions((await api.jeterProposition(id)).propositions)}
               onChange={majBrouillon}
               onUtilise={brouillonUtilise}
               onOpenClient={setEditingClient}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { simplifier } from '../parcours.js'
 import { ECHEANCIERS, PROJETS, PROVINCES, STAGES, TYPES_EMPLOI } from '../constants.js'
 
 const CHAMPS = [
@@ -26,12 +27,28 @@ function Champ({ libelle, valeur, choix, avant, type = 'text', onChange }) {
   )
 }
 
+const etapePour = (client) => (client && rang(client.statut) > rang('appel_fait') ? client.statut : 'appel_fait')
+// Proposition de l'AI → formulaire à vérifier.
+function formulaire(r, client) {
+  const plus = [
+    r.aDemander.length && `À demander : ${r.aDemander.join(' ')}`,
+    r.aConfirmer.length && `À confirmer : ${r.aConfirmer.join(' ; ')}`,
+  ].filter(Boolean)
+  return { ...r, note: { ...r.note, statut: etapePour(client), resume: [r.note.resume, ...plus].join('\n\n') } }
+}
+// Même courriel ou même nom, et un seul choix possible : sinon « Nouveau client ».
+function memeClient(fiche, clients) {
+  const t = clients.filter((c) =>
+    (fiche.courriel && c.courriel?.toLowerCase() === fiche.courriel.toLowerCase()) || simplifier(c.nom || '') === simplifier(fiche.nom))
+  return t.length === 1 ? t[0] : undefined
+}
+
 // Coller des notes → Claude propose → tu corriges → tu enregistres.
-export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer, onClose }) {
+export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer, onClose, proposition, onJeter }) {
   const [notes, setNotes] = useState('')
-  const [clientId, setClientId] = useState('')
+  const [clientId, setClientId] = useState(() => (proposition && memeClient(proposition.fiche, clients)?.id) || '')
   const [confirme, setConfirme] = useState(false)
-  const [p, setP] = useState(null)
+  const [p, setP] = useState(() => proposition && formulaire(proposition, memeClient(proposition.fiche, clients)))
   const [occupe, setOccupe] = useState(false)
   const [err, setErr] = useState('')
   const client = clients.find((c) => c.id === clientId)
@@ -48,21 +65,34 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
     }
   }
   const lire = () => faire(async () => {
-    const r = await onLire({ texte: notes, confirme })
-    const plus = [
-      r.aDemander.length && `À demander : ${r.aDemander.join(' ')}`,
-      r.aConfirmer.length && `À confirmer : ${r.aConfirmer.join(' ; ')}`,
-    ].filter(Boolean)
-    const statut = client && rang(client.statut) > rang('appel_fait') ? client.statut : 'appel_fait'
-    setP({ ...r, note: { ...r.note, statut, resume: [r.note.resume, ...plus].join('\n\n') } })
+    setP(formulaire(await onLire({ texte: notes, confirme }), client))
   })
   const enregistrer = () => faire(async () => {
-    await onEnregistrer({ clientId, fiche: p.fiche, note: p.note, suivi: p.suivi })
+    await onEnregistrer({ clientId, fiche: p.fiche, note: p.note, suivi: p.suivi, propositionId: proposition?.id })
     onClose()
   })
   const fiche = (k, v) => setP((s) => ({ ...s, fiche: { ...s.fiche, [k]: v } }))
   const note = (k, v) => setP((s) => ({ ...s, note: { ...s.note, [k]: v } }))
   const emprunteur = (i, k, v) => fiche('emprunteurs', p.fiche.emprunteurs.map((e, j) => (j === i ? { ...e, [k]: v } : e)))
+
+  const jeter = () => faire(async () => {
+    if (!window.confirm('Jeter cette fiche ? Rien ne sera enregistré.')) return
+    await onJeter(proposition.id)
+    onClose()
+  })
+  const choisirClient = (id) => {
+    setClientId(id)
+    if (p) note('statut', etapePour(clients.find((c) => c.id === id)))
+  }
+  const choixClient = (
+    <label className="field">
+      <span className="field__label">Pour quel client ?</span>
+      <select value={clientId} onChange={(e) => choisirClient(e.target.value)}>
+        <option value="">Nouveau client</option>
+        {clients.map((c) => <option key={c.id} value={c.id}>{c.nom || 'Sans nom'}</option>)}
+      </select>
+    </label>
+  )
 
   return (
     <section className="brouillon appels" aria-label="Lire un appel">
@@ -78,13 +108,7 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
             <span className="field__label">Notes ou transcription de l’appel</span>
             <textarea rows={10} maxLength={60000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Colle ici tes notes Granola…" />
           </label>
-          <label className="field">
-            <span className="field__label">Pour quel client ?</span>
-            <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-              <option value="">Nouveau client</option>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.nom || 'Sans nom'}</option>)}
-            </select>
-          </label>
+          {choixClient}
           <label className="case">
             <input type="checkbox" checked={confirme} onChange={(e) => setConfirme(e.target.checked)} />
             {essai ? 'Ce sont des notes fictives, sans vrai client' : 'Le client a accepté les notes d’appel et leur lecture par l’AI'}
@@ -95,6 +119,7 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
         <>
           {p.aConfirmer.length > 0 && <div className="avis"><strong>À confirmer</strong><ul>{p.aConfirmer.map((x) => <li key={x}>{x}</li>)}</ul></div>}
           {p.aDemander.length > 0 && <div className="avis avis--ok"><strong>À demander</strong><ul>{p.aDemander.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+          {proposition && choixClient}
           <div className="grid2">
             {CHAMPS.map(([k, libelle, choix]) => (
               <Champ key={k} libelle={libelle} choix={choix} valeur={p.fiche[k]} avant={client?.[k]} onChange={(v) => fiche(k, v)} />
@@ -119,7 +144,7 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
           <p className="aide">
             {client ? `Les champs vides ne changent rien dans la fiche de ${client.nom}.` : 'Une nouvelle fiche sera créée.'}
             {p.suivi.texte ? ' Le courriel de suivi ira dans « À approuver ».' : ''}
-            {` Coût de cette lecture : environ ${p.cout.toLocaleString('fr-CA', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} $ US.`}
+            {p.cout > 0 && ` Coût de cette lecture : environ ${p.cout.toLocaleString('fr-CA', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} $ US.`}
           </p>
         </>
       )}
@@ -127,7 +152,9 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
       <footer className="brouillon__pied">
         {p ? (
           <>
-            <button type="button" className="btn btn--ghost" disabled={occupe} onClick={() => setP(null)}>Revenir aux notes</button>
+            {proposition
+              ? <button type="button" className="btn btn--ghost" disabled={occupe} onClick={jeter}>Jeter</button>
+              : <button type="button" className="btn btn--ghost" disabled={occupe} onClick={() => setP(null)}>Revenir aux notes</button>}
             <button type="button" className="btn btn--primary" disabled={occupe || !p.fiche.nom.trim() || !p.note.resume.trim() || !p.note.statut || !p.note.date} onClick={enregistrer}>
               {occupe ? 'Enregistrement…' : 'Enregistrer la fiche'}
             </button>

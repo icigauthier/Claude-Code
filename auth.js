@@ -132,6 +132,17 @@ export function setupAuth(app) {
       if (m && safeEqual(m[1].trim(), assistantToken)) return next()
     }
 
+    // Dépôt d'appels : ce jeton ouvre UNE seule porte, déposer une fiche à
+    // vérifier. Aucune lecture, aucune modification. Inactif sans DEPOT_TOKEN.
+    if (req.method === 'POST' && req.path === '/api/depot/appels' && req.headers.authorization) {
+      const depot = (process.env.DEPOT_TOKEN || '').trim()
+      const qui = `depot:${req.ip}`
+      if (rateBlocked(qui)) return res.status(429).json({ error: 'Trop de tentatives. Réessaie dans 15 minutes.' })
+      if (depot.length >= 24 && safeEqual(req.headers.authorization, `Bearer ${depot}`)) return next()
+      noteFailure(qui)
+      return res.status(401).json({ error: 'Jeton de dépôt refusé.' })
+    }
+
     if (misconfigured()) {
       if (req.path.startsWith('/api/')) return res.status(503).json({ error: 'Serveur non configuré (mot de passe manquant).' })
       return res.status(503).type('html').send(setupPage())

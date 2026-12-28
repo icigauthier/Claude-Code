@@ -63,6 +63,9 @@ débloquer « Copier » et « Ouvrir le courriel ».
 - **Appels** : colle tes notes, Claude propose la fiche, tu corriges puis tu enregistres. Le
   courriel de suivi va dans « À approuver ». Il faut une clé API Claude (`ANTHROPIC_API_KEY`,
   payante à l'utilisation, 25 lectures par jour au maximum). Les notes brutes ne sont pas gardées.
+- **Dépôt gratuit** : donne tes notes à Claude Code, il dépose la fiche et tu la vérifies dans
+  Agents. Il faut `DEPOT_TOKEN` (24 caractères ou plus) dans Render. Ce jeton permet seulement
+  de déposer une fiche à vérifier : ni lecture, ni modification.
 
 Les autres agents sont des modèles et des règles : aucun frais. La bannière
 « Mode essai » se retire dans **Réglages**, une fois l'accord écrit de ta firme reçu.
