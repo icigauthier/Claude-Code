@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from './api.js'
+import { surNouvelleVersion } from './version.js'
 import { PARTNER_INDUSTRY_MAP } from './constants.js'
 import { TITRE_RELANCE, lienOutlook, tousLesRappels } from './parcours.js'
 import { todayISO } from './format.js'
@@ -189,6 +190,10 @@ export default function App() {
       /* silencieux : on réessaiera au prochain cycle */
     }
   }
+
+  // Une version plus récente du CRM est en ligne : on propose de recharger.
+  const [perimee, setPerimee] = useState(false)
+  useEffect(() => surNouvelleVersion(() => setPerimee(true)), [])
 
   // Sonde toutes les 60 s quand Outlook est connecté.
   useEffect(() => {
@@ -591,6 +596,12 @@ export default function App() {
 
         {accordFirme !== null && (!accordFirme || !reglages.aPermis) && (
           <div className="banner banner--essai">🧪 <strong>Mode essai</strong> : clients fictifs seulement, jusqu’à {reglages.aPermis ? '' : 'ton permis et '}l’accord de ta firme.</div>
+        )}
+        {perimee && (
+          <div className="banner banner--info">
+            <span>Une nouvelle version du CRM est prête. Enregistre ce que tu fais, puis recharge.</span>
+            <button className="btn btn--primary" onClick={() => location.reload()}>Recharger</button>
+          </div>
         )}
         {error && <div className="banner banner--error">{error}</div>}
         {needMailAuth && (

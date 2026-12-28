@@ -1144,8 +1144,13 @@ app.get('/api/news', async (req, res) => {
 const isProd = process.env.NODE_ENV === 'production'
 
 if (isProd) {
-  app.use(express.static(path.join(__dirname, 'dist')))
-  app.use((req, res) => res.sendFile(path.join(__dirname, 'dist', 'index.html')))
+  // La page n'est jamais gardée par le navigateur : une nouvelle version paraît
+  // tout de suite. Les fichiers de /assets changent de nom à chaque version.
+  const sansCache = (res) => res.setHeader('Cache-Control', 'no-store')
+  app.use('/assets', express.static(path.join(__dirname, 'dist', 'assets'), { immutable: true, maxAge: '1y' }))
+  app.use('/assets', (req, res) => { sansCache(res); res.status(404).end() })
+  app.use(express.static(path.join(__dirname, 'dist'), { setHeaders: (res, f) => { if (f.endsWith('.html')) sansCache(res) } }))
+  app.use((req, res) => { sansCache(res); res.sendFile(path.join(__dirname, 'dist', 'index.html'), { cacheControl: false }) })
 } else {
   const { createServer } = await import('vite')
   const vite = await createServer({

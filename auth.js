@@ -88,7 +88,7 @@ export function setupAuth(app) {
   // Page de connexion — publique.
   app.get('/login', (req, res) => {
     if (misconfigured()) return res.status(503).type('html').send(setupPage())
-    res.type('html').send(loginPage())
+    res.set('Cache-Control', 'no-store').type('html').send(loginPage())
   })
 
   // Traitement de la connexion.
@@ -151,7 +151,7 @@ export function setupAuth(app) {
     if (verify(token)) return next()
     if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Non authentifié' })
     // Navigation web non authentifiée → page de connexion.
-    res.type('html').send(loginPage())
+    res.set('Cache-Control', 'no-store').type('html').send(loginPage())
   })
 }
 
