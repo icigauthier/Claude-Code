@@ -99,6 +99,8 @@ Les autres agents sont des modèles et des règles : aucun frais. La bannière
 lien **ICS** et colle-le. Ça marche avec un compte personnel.
 
 - Lecture seule ; Outlook peut prendre quelques heures à montrer un changement.
+- Nouvelle rencontre : « Enregistrer + Outlook » l'ouvre remplie dans Outlook, sans les notes.
+  Tu cliques sur Enregistrer là-bas, et elle s'affiche une seule fois dans l'agenda.
 - « Envoyer à Outlook » ouvre Outlook avec la relance remplie : tu cliques sur
   Enregistrer. « Fait » ne l'efface pas d'Outlook dans ce mode.
 - Le lien donne accès à ton calendrier. Il est gardé dans

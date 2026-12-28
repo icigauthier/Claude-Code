@@ -7,7 +7,7 @@ const EMPTY = {
   heureFin: '10:00', clientId: '', lieu: '', notes: '',
 }
 
-export default function EventModal({ event, clients, connected, onClose, onSave, onDelete }) {
+export default function EventModal({ event, clients, connected, onOutlook, onClose, onSave, onDelete }) {
   const isNew = !event.id
   const [f, setF] = useState({ ...EMPTY, ...event })
   const [saving, setSaving] = useState(false)
@@ -26,6 +26,8 @@ export default function EventModal({ event, clients, connected, onClose, onSave,
 
   async function submit(e) {
     e.preventDefault()
+    // Avant d'attendre le serveur, sinon le navigateur bloque la nouvelle fenêtre.
+    if (e.nativeEvent.submitter?.value === 'outlook') onOutlook(f)
     setSaving(true)
     try {
       await onSave(f)
@@ -101,6 +103,13 @@ export default function EventModal({ event, clients, connected, onClose, onSave,
               🟢 Cette rencontre sera enregistrée directement dans ton calendrier
               Outlook.
             </p>
+          ) : onOutlook ? (
+            <p className="hint">
+              {isNew
+                ? '« Enregistrer + Outlook » ouvre Outlook avec tout rempli : clique sur Enregistrer là-bas aussi.'
+                : 'Déjà dans Outlook ? Change-la ou efface-la là-bas aussi.'}{' '}
+              Tes notes restent dans le CRM.
+            </p>
           ) : (
             <>
               <button
@@ -135,9 +144,15 @@ export default function EventModal({ event, clients, connected, onClose, onSave,
               <button type="button" className="btn btn--ghost" onClick={onClose}>
                 Annuler
               </button>
-              <button className="btn btn--primary" disabled={saving}>
-                {saving ? 'Enregistrement…' : 'Enregistrer'}
+              {!connected && onOutlook && !isNew && (
+                <button className="btn btn--ghost" value="outlook" disabled={saving}>Enregistrer + Outlook</button>
+              )}
+              <button className={`btn ${!connected && onOutlook && isNew ? 'btn--ghost' : 'btn--primary'}`} disabled={saving}>
+                {saving ? 'Enregistrement…' : !connected && onOutlook && isNew ? 'CRM seulement' : 'Enregistrer'}
               </button>
+              {!connected && onOutlook && isNew && (
+                <button className="btn btn--primary" value="outlook" disabled={saving}>Enregistrer + Outlook</button>
+              )}
             </div>
           </footer>
         </form>

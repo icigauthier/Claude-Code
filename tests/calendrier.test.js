@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { lireCalendrier, validerLien } from '../calendrier.js'
-import { lienOutlook } from '../src/parcours.js'
+import { lienOutlook, lienRencontre, sansDoubles } from '../src/parcours.js'
 
 const TZ = (nom, std, dst) => `BEGIN:VTIMEZONE
 TZID:${nom}
@@ -67,4 +67,24 @@ test('relance ouverte dans Outlook : titre et date remplis, en retard = aujourd�
   assert.equal(u.hostname, 'outlook.live.com')
   assert.equal(u.searchParams.get('subject'), 'Relance CRM : Zoé & Fils — Suivi')
   assert.equal(u.searchParams.get('startdt'), '2026-03-10T09:00:00')
+})
+
+test('rencontre : Outlook s’ouvre remplie, sans les notes', () => {
+  const ev = { titre: 'Café & suivi', date: '2026-03-10', heureDebut: '13:30', heureFin: '14:00', lieu: 'Bureau', notes: 'privé' }
+  const lien = lienRencontre(ev, 'outlook.live.com')
+  const q = new URL(lien).searchParams
+  assert.deepEqual([q.get('subject'), q.get('startdt'), q.get('enddt'), q.get('location')], ['Café & suivi', '2026-03-10T13:30:00', '2026-03-10T14:00:00', 'Bureau'])
+  assert.ok(!lien.includes('priv%C3%A9'))
+  const fin = (x) => new URL(lienRencontre({ ...ev, ...x }, 'outlook.live.com')).searchParams.get('enddt')
+  assert.equal(fin({ heureFin: '' }), '2026-03-10T14:30:00')
+  assert.equal(fin({ heureDebut: '23:30', heureFin: '10:00' }), '2026-03-10T23:59:00')
+  const jour = new URL(lienRencontre({ ...ev, heureDebut: '' }, 'outlook.live.com')).searchParams
+  assert.deepEqual([jour.get('allday'), jour.get('startdt'), jour.get('enddt')], ['true', '2026-03-10', '2026-03-11'])
+})
+
+test('rencontre copiée dans Outlook : affichée une seule fois', () => {
+  const a = { titre: 'Café', date: '2026-03-10', heureDebut: '13:30' }
+  const autres = [{ ...a, heureDebut: '15:00' }, { ...a, titre: 'Dentiste' }]
+  assert.deepEqual(sansDoubles([a], [{ ...a, titre: ' café ' }, ...autres]), autres)
+  assert.equal(sansDoubles([a], [a, a]).length, 1)
 })

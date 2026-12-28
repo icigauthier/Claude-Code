@@ -210,14 +210,42 @@ export function tousLesRappels(clients, today) {
 export const TITRE_RELANCE = 'Relance CRM : '
 export function lienOutlook(rappel, today, hote) {
   const date = rappel.date < today ? today : rappel.date
-  const site = hote === 'outlook.live.com' ? hote : 'outlook.office.com'
-  const q = {
-    path: '/calendar/action/compose', rru: 'addevent',
+  return composerOutlook({
     subject: `${TITRE_RELANCE}${rappel.nom} — ${rappel.titre}`,
     startdt: `${date}T09:00:00`, enddt: `${date}T09:15:00`,
-  }
+  }, hote)
+}
+function composerOutlook(champs, hote) {
+  const site = hote === 'outlook.live.com' ? hote : 'outlook.office.com'
+  const q = { path: '/calendar/action/compose', rru: 'addevent', ...champs }
   const params = Object.entries(q).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
   return `https://${site}/calendar/0/deeplink/compose?${params}`
+}
+
+// Rencontre de l'agenda, déjà remplie dans Outlook. Les notes restent dans le CRM.
+const titreRencontre = (ev) => (ev.titre || '').trim() || 'Rencontre'
+export function lienRencontre(ev, hote) {
+  const { date, heureDebut: de, heureFin: a } = ev
+  let temps = { startdt: date, enddt: plusJours(date, 1), allday: 'true' }
+  if (de) {
+    const [h, m] = de.split(':').map(Number)
+    // Sans heure de fin valable : une heure, au plus tard à 23 h 59.
+    const fin = a > de ? a : h >= 23 ? '23:59' : `${pad(h + 1)}:${pad(m)}`
+    temps = { startdt: `${date}T${de}:00`, enddt: `${date}T${fin}:00` }
+  }
+  return composerOutlook({ subject: titreRencontre(ev), ...temps, ...(ev.lieu ? { location: ev.lieu } : {}) }, hote)
+}
+
+// Une rencontre du CRM copiée dans Outlook revient par le lien : on la montre une fois.
+export function sansDoubles(locales, outlook) {
+  const cle = (ev) => `${ev.date}|${ev.heureDebut || ''}|${simplifier(titreRencontre(ev))}`
+  const restants = new Map()
+  for (const ev of locales) restants.set(cle(ev), (restants.get(cle(ev)) || 0) + 1)
+  return outlook.filter((ev) => {
+    const n = restants.get(cle(ev)) || 0
+    if (n) restants.set(cle(ev), n - 1)
+    return !n
+  })
 }
 
 export const etiquetteRappel = (clientId, cle) => `${clientId}|${cle}`

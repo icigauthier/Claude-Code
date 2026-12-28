@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from './api.js'
 import { surNouvelleVersion } from './version.js'
 import { PARTNER_INDUSTRY_MAP } from './constants.js'
-import { TITRE_RELANCE, lienOutlook, tousLesRappels } from './parcours.js'
+import { TITRE_RELANCE, lienOutlook, lienRencontre, sansDoubles, tousLesRappels } from './parcours.js'
 import { todayISO } from './format.js'
 import { REGLAGES_DEPART } from './reglages.js'
 import BackgroundPaths from './components/BackgroundPaths.jsx'
@@ -434,13 +434,19 @@ export default function App() {
       r = { rencontres: [], erreur: err.message }
     }
     if ((calendrier.erreur || '') !== r.erreur) setCalendrier((c) => ({ ...c, erreur: r.erreur }))
-    return [...locales, ...r.rencontres.filter((ev) => !ev.titre.startsWith(TITRE_RELANCE))]
+    return [...locales, ...sansDoubles(locales, r.rencontres.filter((ev) => !ev.titre.startsWith(TITRE_RELANCE)))]
   }
 
   // Les rencontres lues par lien privé se modifient seulement dans Outlook.
   function ouvrirEvent(ev) {
     if (ev.source !== 'lien') return setEditingEvent(ev)
     setToast([ev.titre, ev.heureDebut || 'toute la journée', ev.lieu, 'à modifier dans Outlook'].filter(Boolean).join(' · '))
+  }
+
+  // Mode lien privé : Outlook s'ouvre avec la rencontre remplie.
+  function ouvrirRencontre(ev) {
+    window.open(lienRencontre(ev, calendrier.hote), '_blank', 'noopener')
+    setToast('Outlook s’ouvre : clique sur « Enregistrer » là-bas.')
   }
 
   async function saveEvent(patch) {
@@ -748,6 +754,7 @@ export default function App() {
           event={editingEvent}
           clients={clients}
           connected={outlook.connected}
+          onOutlook={calendrier.relie ? ouvrirRencontre : null}
           onClose={() => setEditingEvent(null)}
           onSave={saveEvent}
           onDelete={deleteEvent}
