@@ -56,6 +56,12 @@ règles (SCHL, BSIF) et leur date de vérification sont dans `src/ratios.js`, ob
 Brouillon gratuit, écrit par `src/notePreteur.js` à partir de la fiche et des calculs. Ce qui manque est
 « à demander ». Tu le relis et le copies toi-même : rien n'est envoyé.
 
+## Un appel remplit tout
+
+Une fiche d'appel remplit aussi les calculs, la source, le partenaire, la fin de terme et les conditions.
+À l'enregistrement, le CRM ajoute la liste de documents et le brouillon de la note au prêteur (deux
+cases à cocher). Un champ vide n'efface rien et une note déjà écrite n'est jamais remplacée.
+
 ## ✦ Les agents
 
 Les agents préparent des brouillons quand tu ouvres la page **Agents**. Tu choisis

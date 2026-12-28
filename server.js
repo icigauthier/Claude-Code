@@ -11,7 +11,9 @@ import { setupAuth } from './auth.js'
 import { assurerMigration } from './migration.js'
 import {
   STAGE_MAP, ANCIENS_STATUTS, appliquerNote, detacherOutlook, estDate, etiquetteRappel, masquerNumeros, rappelsClient,
+  documentsSuggeres, simplifier,
 } from './src/parcours.js'
+import { brouillonPreteur } from './src/notePreteur.js'
 import { lireReglages, signature, validerReglages } from './src/reglages.js'
 import { postToHtml } from './infolettre.js'
 import { champsDuLead } from './leads.js'
@@ -347,7 +349,7 @@ app.delete('/api/agents/propositions/:id', routeClient(async (req, res) => {
 
 // Fiche vérifiée par la personne : client + note + courriel de suivi, en une seule écriture.
 app.post('/api/agents/appels', routeClient(async (req, res) => {
-  const { clientId, fiche, note, suivi, propositionId } = req.body || {}
+  const { clientId, fiche, note, suivi, propositionId, ajouterDocuments, ecrireNote } = req.body || {}
   const n = nettoyer(note || {})
   if (!estDate(n.date)) throw refus('Date de l’appel manquante ou invalide.')
   if (n.relance && !estDate(n.relance)) throw refus('Date de relance invalide.')
@@ -368,17 +370,35 @@ app.post('/api/agents/appels', routeClient(async (req, res) => {
     patch.emprunteurs = Array.from({ length: Math.max(anciens.length, patch.emprunteurs.length) }, (_, k) =>
       Object.fromEntries(EMPRUNTEUR.map((x) => [x, patch.emprunteurs[k]?.[x] || anciens[k]?.[x] || ''])))
   }
+  if (patch.calcul) {
+    patch.calcul = Object.fromEntries(CALCUL.map((k) => [k, patch.calcul[k] || avant.calcul?.[k] || '']))
+  }
+  // Ajoute les conditions nouvelles ; celles déjà suivies ne bougent pas.
+  const conditions = avant.conditions || []
+  patch.conditions = [...conditions, ...(patch.conditions || [])
+    .map((x) => ({ id: newId('co_'), nom: String(x?.nom || '').trim(), date: estDate(x?.date) ? x.date : '', remplie: false, ajouteeLe: aujourdhui() }))
+    .filter((x) => x.nom && !conditions.some((y) => simplifier(y.nom || '') === simplifier(x.nom)))]
+  delete patch.documents
   if (!String(patch.nom || avant.nom || '').trim()) throw refus('Le nom est vide.')
   const noteId = newId('no_')
   const client = finaliserClient(avant, appliquerNote({ ...avant, ...patch }, {
     id: noteId, date: n.date, statut: n.statut, resume: String(n.resume).trim(),
     prochaineAction: String(n.prochaineAction || ''), relance: n.relance || '',
   }))
+  if (ajouterDocuments === true) {
+    const docs = client.documents || []
+    client.documents = [...docs, ...documentsSuggeres(client).filter((x) => !docs.some((y) => y.nom === x))
+      .map((nom) => ({ id: newId('do_'), nom, demande: false, recu: false, verifie: false }))]
+  }
+  // Une note déjà écrite n'est jamais remplacée.
+  if (ecrireNote === true && !client.notePreteur) client.notePreteur = brouillonPreteur(client, aujourdhui())
   if (i === -1) data.clients.unshift(client)
   else {
     data.clients[i] = client
     retirerPerimes(data, i)
   }
+
+  if (patch.source_partner_id) markPartnerWon(data, client.source_partner_id)
 
   const s = nettoyer({ sujet: String(suivi?.sujet || ''), texte: String(suivi?.texte || '').trim() })
   if (s.texte) {

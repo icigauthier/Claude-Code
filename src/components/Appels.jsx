@@ -1,13 +1,21 @@
 import { useState } from 'react'
-import { simplifier } from '../parcours.js'
-import { ECHEANCIERS, PROJETS, PROVINCES, STAGES, TYPES_EMPLOI } from '../constants.js'
+import { documentsSuggeres, simplifier } from '../parcours.js'
+import { ECHEANCIERS, PROJETS, PROVINCES, SOURCES, STAGES, TYPES_EMPLOI } from '../constants.js'
 
 const CHAMPS = [
   ['nom', 'Nom'], ['telephone', 'Téléphone'], ['courriel', 'Courriel'],
   ['langue', 'Langue', [['francais', 'Français'], ['anglais', 'Anglais']]],
   ['province', 'Province', PROVINCES], ['ville', 'Ville'], ['projet', 'Projet', PROJETS], ['echeancier', 'Échéancier', ECHEANCIERS],
   ['prixVise', 'Prix visé ($)'], ['miseDeFonds', 'Mise de fonds ($)'], ['miseProvenance', 'Provenance de la mise de fonds'], ['dettes', 'Dettes'],
+  ['meilleurMoment', 'Meilleur moment pour appeler'],
 ]
+const CALCULS = [
+  ['taux', 'Taux du prêt (%)'], ['amortissement', 'Amortissement', [['25', '25 ans'], ['30', '30 ans']]],
+  ['taxes', 'Taxes foncières par année ($)'], ['chauffage', 'Chauffage par mois ($)'], ['condo', 'Frais de condo par mois ($)'],
+  ['paiements', 'Paiements de dettes par mois ($)'], ['soldes', 'Solde des cartes et marges ($)'],
+]
+const PLUS = { calcul: {}, conditions: [], meilleurMoment: '', source: '', renouvellement: '', source_partner_id: '' }
+const chiffre = (v) => String(v ?? '').replace(/[\s$%]/g, '').replace(',', '.')
 const ETAPES = STAGES.filter((s) => s.key !== 'perdu')
 const rang = (k) => ETAPES.findIndex((s) => s.key === k)
 
@@ -29,7 +37,14 @@ function Champ({ libelle, valeur, choix, avant, type = 'text', onChange }) {
 
 const etapePour = (client) => (client && rang(client.statut) > rang('appel_fait') ? client.statut : 'appel_fait')
 // Proposition de l'AI → formulaire à vérifier.
-function formulaire(r, client) {
+function formulaire(r0, client, partners) {
+  const cible = simplifier(r0.referePar || '')
+  const refs = cible ? partners.filter((x) => simplifier(x.nom || '') === cible) : []
+  const r = {
+    ...r0,
+    fiche: { ...PLUS, ...r0.fiche, source_partner_id: refs.length === 1 ? refs[0].id : '' },
+    aConfirmer: cible && refs.length !== 1 ? [...r0.aConfirmer, `Référé par ${r0.referePar} : choisis le bon partenaire, ou ajoute-le`] : r0.aConfirmer,
+  }
   const plus = [
     r.aDemander.length && `À demander : ${r.aDemander.join(' ')}`,
     r.aConfirmer.length && `À confirmer : ${r.aConfirmer.join(' ; ')}`,
@@ -44,11 +59,13 @@ function memeClient(fiche, clients) {
 }
 
 // Coller des notes → Claude propose → tu corriges → tu enregistres.
-export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer, onClose, proposition, onJeter }) {
+export default function Appels({ iaPrete, essai, clients, partners, onLire, onEnregistrer, onClose, proposition, onJeter }) {
   const [notes, setNotes] = useState('')
   const [clientId, setClientId] = useState(() => (proposition && memeClient(proposition.fiche, clients)?.id) || '')
   const [confirme, setConfirme] = useState(false)
-  const [p, setP] = useState(() => proposition && formulaire(proposition, memeClient(proposition.fiche, clients)))
+  const [p, setP] = useState(() => proposition && formulaire(proposition, memeClient(proposition.fiche, clients), partners))
+  const [avecDocs, setAvecDocs] = useState(true)
+  const [avecNote, setAvecNote] = useState(true)
   const [occupe, setOccupe] = useState(false)
   const [err, setErr] = useState('')
   const client = clients.find((c) => c.id === clientId)
@@ -65,13 +82,18 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
     }
   }
   const lire = () => faire(async () => {
-    setP(formulaire(await onLire({ texte: notes, confirme }), client))
+    setP(formulaire(await onLire({ texte: notes, confirme }), client, partners))
   })
   const enregistrer = () => faire(async () => {
-    await onEnregistrer({ clientId, fiche: p.fiche, note: p.note, suivi: p.suivi, propositionId: proposition?.id })
+    await onEnregistrer({
+      clientId, note: p.note, suivi: p.suivi, propositionId: proposition?.id, ajouterDocuments: avecDocs, ecrireNote: avecNote,
+      fiche: { ...p.fiche, calcul: Object.fromEntries(CALCULS.map(([k]) => [k, chiffre(p.fiche.calcul[k])])) },
+    })
     onClose()
   })
   const fiche = (k, v) => setP((s) => ({ ...s, fiche: { ...s.fiche, [k]: v } }))
+  const calcul = (k, v) => fiche('calcul', { ...p.fiche.calcul, [k]: v })
+  const condition = (i, k, v) => fiche('conditions', p.fiche.conditions.map((c, j) => (j === i ? { ...c, [k]: v } : c)))
   const note = (k, v) => setP((s) => ({ ...s, note: { ...s.note, [k]: v } }))
   const emprunteur = (i, k, v) => fiche('emprunteurs', p.fiche.emprunteurs.map((e, j) => (j === i ? { ...e, [k]: v } : e)))
 
@@ -84,6 +106,11 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
     setClientId(id)
     if (p) note('statut', etapePour(clients.find((c) => c.id === id)))
   }
+  // Même calcul que le serveur : fiche existante complétée par l'appel.
+  const docsNouveaux = p ? documentsSuggeres({
+    projet: p.fiche.projet || client?.projet, miseProvenance: p.fiche.miseProvenance || client?.miseProvenance,
+    emprunteurs: [0, 1].map((i) => ({ typeEmploi: p.fiche.emprunteurs[i]?.typeEmploi || client?.emprunteurs?.[i]?.typeEmploi })),
+  }).filter((x) => !client?.documents?.some((d) => d.nom === x)) : []
   const choixClient = (
     <label className="field">
       <span className="field__label">Pour quel client ?</span>
@@ -131,6 +158,25 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
               <Champ libelle={`Emprunteur ${i + 1} : revenu annuel ($)`} valeur={e.revenu} avant={client?.emprunteurs?.[i]?.revenu} onChange={(v) => emprunteur(i, 'revenu', v)} />
             </div>
           ))}
+          <h4 className="section-fiche">Calculs</h4>
+          <div className="grid2">
+            {CALCULS.map(([k, libelle, choix]) => (
+              <Champ key={k} libelle={libelle} choix={choix} valeur={p.fiche.calcul[k] || ''} avant={client?.calcul?.[k]} onChange={(v) => calcul(k, v)} />
+            ))}
+          </div>
+          <h4 className="section-fiche">Provenance et dates</h4>
+          <div className="grid2">
+            <Champ libelle="Source" choix={SOURCES} valeur={p.fiche.source} avant={client?.source} onChange={(v) => fiche('source', v)} />
+            <Champ libelle="Référé par (partenaire)" choix={partners.map((x) => [x.id, x.nom || 'Sans nom'])} valeur={p.fiche.source_partner_id} avant={client?.source_partner_id} onChange={(v) => fiche('source_partner_id', v)} />
+            <Champ libelle="Fin de terme" type="date" valeur={p.fiche.renouvellement} avant={client?.renouvellement} onChange={(v) => fiche('renouvellement', v)} />
+          </div>
+          {p.fiche.conditions.map((c, i) => (
+            <div className="grid2" key={i}>
+              <Champ libelle={`Condition ${i + 1}`} valeur={c.nom} onChange={(v) => condition(i, 'nom', v)} />
+              <Champ libelle={`Condition ${i + 1} : date limite`} type="date" valeur={c.date} onChange={(v) => condition(i, 'date', v)} />
+            </div>
+          ))}
+          <h4 className="section-fiche">Appel</h4>
           <label className="field">
             <span className="field__label">Note d’appel</span>
             <textarea rows={7} value={p.note.resume} onChange={(e) => note('resume', e.target.value)} />
@@ -141,6 +187,14 @@ export default function Appels({ iaPrete, essai, clients, onLire, onEnregistrer,
             <Champ libelle="Prochaine action" valeur={p.note.prochaineAction} onChange={(v) => note('prochaineAction', v)} />
             <Champ libelle="Date de relance" type="date" valeur={p.note.relance} onChange={(v) => note('relance', v)} />
           </div>
+          <label className="case">
+            <input type="checkbox" checked={avecDocs} onChange={(e) => setAvecDocs(e.target.checked)} />
+            Ajouter la liste de documents à demander ({docsNouveaux.length})
+          </label>
+          <label className="case">
+            <input type="checkbox" checked={avecNote && !client?.notePreteur} disabled={!!client?.notePreteur} onChange={(e) => setAvecNote(e.target.checked)} />
+            {client?.notePreteur ? 'La note au prêteur existe déjà : elle ne sera pas remplacée' : 'Écrire le brouillon de la note au prêteur'}
+          </label>
           <p className="aide">
             {client ? `Les champs vides ne changent rien dans la fiche de ${client.nom}.` : 'Une nouvelle fiche sera créée.'}
             {p.suivi.texte ? ' Le courriel de suivi ira dans « À approuver ».' : ''}

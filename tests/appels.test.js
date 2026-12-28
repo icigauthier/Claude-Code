@@ -124,3 +124,38 @@ test('enregistrer : client existant, rien n’est effacé', async () => {
   assert.equal((await req('POST', '/api/agents/appels', { ...x, clientId: '' })).code, 400, 'nouveau client sans nom')
   assert.equal((await etat()).clients.length, 1)
 })
+
+test('normaliser : calculs, provenance et conditions, rien d’inventé', () => {
+  const r = normaliser({ ...REPONSE, calcul: { ...REPONSE.calcul, chauffage: 'environ 100', soldes: '0' }, finDeTerme: 'au printemps', conditions: [{ nom: 'Inspection', date: 'vendredi' }, { nom: '', date: '2027-01-01' }] }, '2026-03-10')
+  assert.deepEqual(r.fiche.calcul, { taux: '4.5', amortissement: '25', taxes: '4200', chauffage: '', condo: '', paiements: '380', soldes: '0' })
+  assert.deepEqual([r.fiche.source, r.referePar, r.fiche.renouvellement], ['Référence', 'agence immobilière fictive', ''])
+  assert.deepEqual(r.fiche.conditions, [{ nom: 'Inspection', date: '' }])
+  for (const x of ['Chauffage : environ 100', 'Fin de terme : au printemps', 'Date de la condition « Inspection » : vendredi']) assert.ok(r.aConfirmer.includes(x), x)
+  const vide = normaliser({}, '2026-03-10')
+  assert.ok(Object.values(vide.fiche.calcul).every((x) => x === ''))
+  assert.equal(vide.aConfirmer.length, 0)
+})
+
+test('enregistrer tout : calculs, documents, conditions, partenaire et note au prêteur', async () => {
+  await ecrire()
+  const { json: p } = await lire()
+  const x = { fiche: { ...p.fiche, source_partner_id: 'p1' }, note: { ...p.note, statut: 'appel_fait' }, ajouterDocuments: true, ecrireNote: true }
+  const { client } = (await req('POST', '/api/agents/appels', x)).json
+  assert.deepEqual([client.calcul.taxes, client.calcul.taux, client.calcul.chauffage, client.calcul.soldes], ['4200', '4.5', '', '0'])
+  assert.ok(client.documents.some((d) => d.nom === 'Lettre d’emploi' && !d.demande && !d.recu))
+  assert.deepEqual([client.conditions.length, client.conditions[0].nom, client.conditions[0].date, client.conditions[0].remplie], [1, 'Financement', '2027-01-20', false])
+  assert.match(client.notePreteur, /Prix visé : 525 000 \$/)
+  assert.match(client.notePreteur, /Il manque : chauffage/)
+  assert.equal((await etat()).partners[0].statut, 'gagne')
+
+  // Deuxième appel : complète sans doubler, sans effacer ni remplacer.
+  await req('PATCH', `/api/clients/${client.id}`, { notePreteur: 'Ma version', documents: client.documents.map((d) => ({ ...d, recu: true })) })
+  const deux = { ...x, clientId: client.id, fiche: { calcul: { chauffage: '120' }, conditions: [{ nom: 'financement', date: '2027-02-02' }, { nom: 'Inspection', date: '' }], documents: [] } }
+  const c2 = (await req('POST', '/api/agents/appels', deux)).json.client
+  assert.deepEqual([c2.calcul.chauffage, c2.calcul.taxes, c2.calcul.soldes], ['120', '4200', '0'])
+  assert.deepEqual(c2.conditions.map((y) => [y.nom, y.date]), [['Financement', '2027-01-20'], ['Inspection', '']])
+  assert.equal(c2.documents.length, client.documents.length)
+  assert.ok(c2.documents.every((d) => d.recu))
+  assert.equal(c2.notePreteur, 'Ma version')
+  assert.equal((await req('POST', '/api/agents/appels', { ...x, fiche: { nom: 'X', calcul: { taxes: 'abc' } } })).code, 400)
+})

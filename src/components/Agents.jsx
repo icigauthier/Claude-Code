@@ -56,7 +56,7 @@ export default function Agents({ brouillons, clients, partners, reglages, onPrep
       {appel && (
         <Appels
           proposition={appel.id ? appel : null} onJeter={onJeter}
-          iaPrete={iaPrete} essai={essai} clients={clients}
+          iaPrete={iaPrete} essai={essai} clients={clients} partners={partners}
           onLire={onLireAppel}
           onEnregistrer={async (x) => {
             await onEnregistrerAppel(x)
