@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { STAGES, EVENT_TYPE_MAP } from '../constants.js'
 import { fmtMoney, fmtDate, todayISO } from '../format.js'
-import { api } from '../api.js'
-import { getReadSet } from '../newsRead.js'
 import GlowCard from './GlowCard.jsx'
 import RappelItem from './RappelItem.jsx'
 
@@ -23,19 +21,6 @@ export default function Overview({
   onToggleTodo,
 }) {
   const [upcoming, setUpcoming] = useState([])
-  const [news, setNews] = useState(null)
-  const readSet = getReadSet()
-
-  useEffect(() => {
-    let cancel = false
-    api
-      .getNews()
-      .then((d) => !cancel && setNews(d))
-      .catch(() => !cancel && setNews({ items: [] }))
-    return () => {
-      cancel = true
-    }
-  }, [])
 
   useEffect(() => {
     let cancel = false
@@ -141,15 +126,6 @@ export default function Overview({
       .sort((a, b) => a.renouvellement.localeCompare(b.renouvellement))
       .slice(0, 6)
   }, [clients])
-
-  // ---- Nouvelles du jour ----
-  const todayNews = useMemo(() => {
-    const all = news?.items || []
-    const td = new Date().toDateString()
-    return all.filter((i) => i.date && new Date(i.date).toDateString() === td)
-  }, [news])
-  const newsShown = todayNews.length ? todayNews.slice(0, 6) : (news?.items || []).slice(0, 4)
-  const unreadToday = todayNews.filter((i) => !readSet.has(i.link)).length
 
   const activeTodos = todos.filter((t) => !t.done)
   const maxCount = Math.max(1, ...STAGES.map((s) => pipeline.counts[s.key] || 0))
@@ -308,54 +284,6 @@ export default function Overview({
               <span className="ov-stat__lbl">Net</span>
             </div>
           </div>
-        </GlowCard>
-
-        {/* Nouvelles du jour (pleine largeur) */}
-        <GlowCard className="ov-card ov-card--wide">
-          <header className="ov-card__head">
-            <h3>
-              Nouvelles du jour
-              {todayNews.length > 0 && (
-                <span className="ov-count">{unreadToday} non lue(s)</span>
-              )}
-            </h3>
-            <button className="ov-link" onClick={() => onNavigate('news')}>
-              Voir →
-            </button>
-          </header>
-          {!news ? (
-            <p className="ov-empty">Chargement des nouvelles…</p>
-          ) : (
-            <>
-              {todayNews.length === 0 && (
-                <p className="ov-news-note">
-                  Rien de neuf aujourd’hui — dernières nouvelles :
-                </p>
-              )}
-              <ul className="ov-list">
-                {newsShown.map((it, i) => (
-                  <li
-                    key={(it.link || it.title) + i}
-                    className={`ov-item ${readSet.has(it.link) ? 'is-read' : ''}`}
-                  >
-                    <span className="ov-dot" style={{ background: it.color }} />
-                    <a
-                      className="ov-news-link"
-                      href={it.link || '#'}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <span className="ov-item__title">{it.title}</span>
-                      <span className="ov-item__meta">{it.source}</span>
-                    </a>
-                  </li>
-                ))}
-                {newsShown.length === 0 && (
-                  <li className="ov-empty">Aucune nouvelle pour l’instant.</li>
-                )}
-              </ul>
-            </>
-          )}
         </GlowCard>
 
         {/* Renouvellements à venir (pleine largeur) */}
